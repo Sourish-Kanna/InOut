@@ -61,29 +61,54 @@ DayStatus dayStatus({
 bool _isSameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
 
 class DaySummary {
-  const DaySummary({required this.firstIn, required this.lastOut, required this.span});
+  const DaySummary({
+    required this.firstIn,
+    required this.lastOut,
+    required this.span,
+    required this.outTime,
+  });
 
   final DateTime firstIn;
   final DateTime? lastOut; // null while still clocked in
   final Duration? span; // null for a stale open session (real length unknown)
+  final Duration? outTime; // time between sessions: span minus worked
 }
 
 /// Pass the sessions of ONE day.
 DaySummary? daySummary(List<Session> sessions, DateTime now) {
   if (sessions.isEmpty) return null;
 
-  final first = sessions.map((s) => s.clockIn).reduce((a, b) => a.isBefore(b) ? a : b);
+  final first = sessions
+      .map((s) => s.clockIn)
+      .reduce((a, b) => a.isBefore(b) ? a : b);
   final hasOpen = sessions.any((s) => s.clockOut == null);
+
+  DateTime? last;
+  Duration? span;
 
   if (hasOpen) {
     // an open session from an earlier day would inflate the span, so skip it
-    if (!_isSameDay(first, now)) {
-      return DaySummary(firstIn: first, lastOut: null, span: null);
+    if (_isSameDay(first, now)) {
+      final d = now.difference(first);
+      span = d.isNegative ? Duration.zero : d;
     }
-    final d = now.difference(first);
-    return DaySummary(firstIn: first, lastOut: null, span: d.isNegative ? Duration.zero : d);
+  } else {
+    last = sessions
+        .map((s) => s.clockOut!)
+        .reduce((a, b) => a.isAfter(b) ? a : b);
+    span = last.difference(first);
   }
 
-  final last = sessions.map((s) => s.clockOut!).reduce((a, b) => a.isAfter(b) ? a : b);
-  return DaySummary(firstIn: first, lastOut: last, span: last.difference(first));
+  Duration? outTime;
+  if (span != null) {
+    final gap = span - totalFor(sessions, now);
+    outTime = gap.isNegative ? Duration.zero : gap;
+  }
+
+  return DaySummary(
+    firstIn: first,
+    lastOut: last,
+    span: span,
+    outTime: outTime,
+  );
 }
