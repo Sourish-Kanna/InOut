@@ -2,8 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/app_shell.dart';
+import 'utils/reminders.dart';
 
-void main() => runApp(const ProviderScope(child: InOutApp()));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await setUpReminders();
+  runApp(const ProviderScope(child: InOutApp()));
+}
 
 class InOutApp extends StatelessWidget {
   const InOutApp({super.key});
