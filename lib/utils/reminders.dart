@@ -1,8 +1,8 @@
-import 'dart:developer' as dev;
-
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
+
+import 'app_logger.dart';
 
 // ---- Edit these to change the reminders (24-hour clock) ----
 const _morning = (hour: 10, minute: 45);
@@ -38,12 +38,13 @@ Future<void> setUpReminders() async {
     // Android 13+ shows a permission prompt, older versions return immediately
     await _plugin
         .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
+          AndroidFlutterLocalNotificationsPlugin
+        >()
         ?.requestNotificationsPermission();
 
     await _schedule();
   } catch (e, st) {
-    dev.log('Reminder setup failed', error: e, stackTrace: st, name: 'InOut');
+    AppLogger.error('Reminder setup failed', error: e, stackTrace: st);
   }
 }
 
@@ -60,8 +61,20 @@ Future<void> _schedule() async {
 
   // Same ids every launch, so each call replaces the previous schedule.
   for (final day in _days) {
-    await _weekly(_morningBase + day, day, _morning, 'Time to clock in?', details);
-    await _weekly(_eveningBase + day, day, _evening, 'Time to clock out?', details);
+    await _weekly(
+      _morningBase + day,
+      day,
+      _morning,
+      'Time to clock in?',
+      details,
+    );
+    await _weekly(
+      _eveningBase + day,
+      day,
+      _evening,
+      'Time to clock out?',
+      details,
+    );
   }
 }
 
@@ -79,13 +92,21 @@ Future<void> _weekly(
     scheduledDate: _nextOccurrence(weekday, time),
     notificationDetails: details,
     androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-    matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime, // repeats weekly
+    matchDateTimeComponents:
+        DateTimeComponents.dayOfWeekAndTime, // repeats weekly
   );
 }
 
 tz.TZDateTime _nextOccurrence(int weekday, ({int hour, int minute}) t) {
   final now = tz.TZDateTime.now(tz.local);
-  var d = tz.TZDateTime(tz.local, now.year, now.month, now.day, t.hour, t.minute);
+  var d = tz.TZDateTime(
+    tz.local,
+    now.year,
+    now.month,
+    now.day,
+    t.hour,
+    t.minute,
+  );
   while (d.weekday != weekday || !d.isAfter(now)) {
     d = d.add(const Duration(days: 1));
   }

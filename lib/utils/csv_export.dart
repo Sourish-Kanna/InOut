@@ -1,4 +1,3 @@
-import 'dart:developer' as dev;
 import 'dart:io';
 
 import 'package:csv/csv.dart';
@@ -6,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../data/app_database.dart';
+import 'app_logger.dart';
 
 const _folderName = 'InOut';
 
@@ -57,7 +57,16 @@ Future<ExportResult?> exportCsv(AppDatabase db) async {
     final timeFmt = DateFormat('HH:mm');
 
     final rows = <List<dynamic>>[
-      ['ID', 'Date', 'Day', 'Clock In', 'Clock Out', 'Minutes', 'Hours', 'Status'],
+      [
+        'ID',
+        'Date',
+        'Day',
+        'Clock In',
+        'Clock Out',
+        'Minutes',
+        'Hours',
+        'Status',
+      ],
     ];
 
     for (final s in sessions) {
@@ -82,13 +91,15 @@ Future<ExportResult?> exportCsv(AppDatabase db) async {
     final file = File('${dir.path}/$fileName');
     await file.writeAsString(csv.encode(rows));
 
-    dev.log('CSV export saved to ${file.path}', name: 'InOut');
+    AppLogger.info('CSV export saved to ${file.path}');
 
-    final displayLocation = Platform.isIOS ? 'Documents/$_folderName/$fileName' : 'Downloads/$_folderName/$fileName';
+    final displayLocation = Platform.isIOS
+        ? 'Documents/$_folderName/$fileName'
+        : 'Downloads/$_folderName/$fileName';
 
     return ExportResult(file: file, displayPath: displayLocation);
   } catch (e, st) {
-    dev.log('CSV export failed', error: e, stackTrace: st, name: 'InOut');
+    AppLogger.error('CSV export failed', error: e, stackTrace: st);
     rethrow;
   }
 }

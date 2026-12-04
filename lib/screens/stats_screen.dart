@@ -18,15 +18,24 @@ class StatsScreen extends ConsumerWidget {
     final today = ref.watch(todayProvider);
 
     final week = ref.watch(weekSessionsProvider).value ?? const <Session>[];
-    final previous = ref.watch(previousWeeksSessionsProvider).value ?? const <Session>[];
-    final month = ref.watch(monthSessionsProvider(DateTime(today.year, today.month))).value ?? const <Session>[];
+    final previous =
+        ref.watch(previousWeeksSessionsProvider).value ?? const <Session>[];
+    final month =
+        ref
+            .watch(monthSessionsProvider(DateTime(today.year, today.month)))
+            .value ??
+        const <Session>[];
 
     final weekStats = periodStats(week, now);
     final monthStats = periodStats(month, now);
     final avg = weeklyAverage(previous, now);
 
     final weekStart = weekStartOf(today);
-    final weekEnd = DateTime(weekStart.year, weekStart.month, weekStart.day + 6);
+    final weekEnd = DateTime(
+      weekStart.year,
+      weekStart.month,
+      weekStart.day + 6,
+    );
     final rangeFmt = DateFormat('d MMM');
     final dayFmt = DateFormat('EEE d');
     final byDay = groupByDay(week);
@@ -41,7 +50,10 @@ class StatsScreen extends ConsumerWidget {
       }
       final worked = totalFor(list, now);
       final out = daySummary(list, now)?.outTime;
-      dayRows.add((dayFmt.format(day), '${formatHm(worked)}  ·  out ${_hm(out)}'));
+      dayRows.add((
+        dayFmt.format(day),
+        '${formatHm(worked)}  ·  out ${_hm(out)}',
+      ));
     }
 
     return Scaffold(
@@ -51,7 +63,8 @@ class StatsScreen extends ConsumerWidget {
         children: [
           _StatCard(
             title: 'This week',
-            subtitle: '${rangeFmt.format(weekStart)} - ${rangeFmt.format(weekEnd)}',
+            subtitle:
+                '${rangeFmt.format(weekStart)} - ${rangeFmt.format(weekEnd)}',
             rows: [
               ('Total', formatHm(weekStats.worked)),
               ('Days worked', '${weekStats.workedDays}'),
