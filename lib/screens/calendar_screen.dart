@@ -2,11 +2,11 @@ import 'package:flutter_calendar_carousel/flutter_calendar_carousel.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../widgets/day_summary.dart';
 import '../data/app_database.dart';
 import '../providers/providers.dart';
 import '../utils/csv_export.dart';
 import '../utils/time_utils.dart';
+import '../widgets/day_summary.dart';
 import '../widgets/session_editor.dart';
 
 class CalendarScreen extends ConsumerStatefulWidget {
@@ -65,7 +65,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     ],
   );
 
-  Widget _legend(bool dark) => Padding(
+  Widget _legend(bool dark, ColorScheme scheme) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
     child: Wrap(
       spacing: 12,
@@ -85,6 +85,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         ),
         _legendChip(_palette(DayStatus.missed, dark)!.$1, 'missed'),
         _legendChip(_palette(DayStatus.inProgress, dark)!.$1, 'in progress'),
+        _legendChip(
+          dark
+              ? scheme.tertiaryContainer.withValues(alpha: 0.25)
+              : scheme.tertiaryContainer.withValues(alpha: 0.35),
+          'weekend',
+        ),
       ],
     ),
   );
@@ -123,11 +129,25 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       );
     }
 
-    Color fillFor(DateTime d) =>
-        _palette(statusOf(d), dark)?.$1 ?? Colors.transparent;
+    Color fillFor(DateTime d) {
+      final statusColor = _palette(statusOf(d), dark)?.$1;
+      if (statusColor != null) return statusColor;
+      if (d.weekday >= DateTime.saturday) {
+        return dark
+            ? scheme.tertiaryContainer.withValues(alpha: 0.25)
+            : scheme.tertiaryContainer.withValues(alpha: 0.35);
+      }
+      return Colors.transparent;
+    }
 
-    Color textFor(DateTime d) =>
-        _palette(statusOf(d), dark)?.$2 ?? scheme.onSurface;
+    Color textFor(DateTime d) {
+      final statusTextColor = _palette(statusOf(d), dark)?.$2;
+      if (statusTextColor != null) return statusTextColor;
+      if (d.weekday >= DateTime.saturday) {
+        return dark ? scheme.onTertiaryContainer : scheme.tertiary;
+      }
+      return scheme.onSurface;
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -176,7 +196,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 child: CalendarCarousel<Duration>.month(
                   selectedDate: _selected,
                   focusedDate: _focused,
-                  firstDayOfWeek: CalendarWeekday.sunday,
+                  firstDayOfWeek: CalendarWeekday.monday,
                   header: const CalendarHeaderConfig(enableDatePicker: true),
                   layout: const CalendarLayoutConfig(
                     showOutsideDays: false,
@@ -189,7 +209,17 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       alignment: const Alignment(0, -0.35),
                     ),
                     weekend: CalendarDayStyle(
-                      textStyle: TextStyle(color: scheme.onSurfaceVariant),
+                      shape: cellShape,
+                      alignment: const Alignment(0, -0.35),
+                      backgroundColor: dark
+                          ? scheme.tertiaryContainer.withValues(alpha: 0.25)
+                          : scheme.tertiaryContainer.withValues(alpha: 0.35),
+                      textStyle: TextStyle(
+                        color: dark
+                            ? scheme.onTertiaryContainer
+                            : scheme.tertiary,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     today: CalendarDayStyle(
                       shape: cellShape,
@@ -249,7 +279,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   onPageChanged: (anchor) => setState(() => _focused = anchor),
                 ),
               ),
-              _legend(dark),
+              _legend(dark, scheme),
               Card(
                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: ListTile(

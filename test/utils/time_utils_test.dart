@@ -117,6 +117,47 @@ void main() {
       );
     });
 
+    test('tracks status for logged weekend hours', () {
+      final saturday = DateTime(2026, 12, 5);
+      final satNow = DateTime(2026, 12, 5, 18);
+      expect(
+        dayStatus(
+          day: saturday,
+          total: const Duration(hours: 8),
+          now: satNow,
+          inProgress: false,
+        ),
+        DayStatus.met,
+      );
+      expect(
+        dayStatus(
+          day: saturday,
+          total: const Duration(hours: 6),
+          now: satNow,
+          inProgress: false,
+        ),
+        DayStatus.partial,
+      );
+      expect(
+        dayStatus(
+          day: saturday,
+          total: const Duration(hours: 2),
+          now: satNow,
+          inProgress: false,
+        ),
+        DayStatus.short,
+      );
+      expect(
+        dayStatus(
+          day: saturday,
+          total: Duration.zero,
+          now: satNow,
+          inProgress: true,
+        ),
+        DayStatus.inProgress,
+      );
+    });
+
     test('marks a past weekday with no work missed', () {
       expect(
         dayStatus(

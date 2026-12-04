@@ -53,12 +53,13 @@ DayStatus dayStatus({
   final d = DateTime(day.year, day.month, day.day);
   final today = DateTime(now.year, now.month, now.day);
 
-  if (d.weekday >= DateTime.saturday) return DayStatus.none; // weekends ignored
   if (d.isAfter(today)) return DayStatus.none;
   if (inProgress) return DayStatus.inProgress; // blue only while running
   if (total >= dailyTarget) return DayStatus.met;
   if (total >= partialThreshold) return DayStatus.partial;
   if (total > Duration.zero) return DayStatus.short;
+  if (d.weekday >= DateTime.saturday)
+    return DayStatus.none; // unworked weekends are not "missed"
   if (d == today) return DayStatus.none; // today, nothing logged yet
   return DayStatus.missed;
 }
