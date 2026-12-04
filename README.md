@@ -10,7 +10,7 @@
 
 InOut is a local-first Flutter app for tracking how long you spend in the office. It records the device time when you clock in and out, adds up your sessions per day, and shows the result in a color-coded calendar with a monthly total. It has no backend and no account.
 
-It is built for one person: tracking my own office hours. **Android is the supported platform.** iOS project files exist, but the app has not been built or run on iOS yet.
+It is built for one person: tracking my own office hours. **Android is the supported platform (portrait only).** iOS project files exist, but the app has not been built or run on iOS yet.
 
 <!-- Screenshots: add home.png and calendar.png (light and dark) here -->
 
@@ -40,8 +40,12 @@ Design constraints:
 - **First in, last out and the span between them** for any day
 - **Calendar view** (Sunday-first) with hours per day and color coding
 - **Monthly total** that follows the visible month
+- **Stats tab: week and month totals, weekly average, daily average, out time**
+- **Out time between sessions**
+- **Morning and evening reminders (Mon-Fri)** (reminder times are constants in `lib/utils/reminders.dart` and use IST / Asia/Kolkata)
+- **Portrait only** orientation lock
 - **Add, edit and delete sessions** manually
-- **CSV export** straight to `Downloads/InOut/` on Android (iOS would use `Documents/InOut/`, visible in the Files app, but this is untested)
+- **CSV export** straight to `Downloads/InOut/` on Android
 - Light and dark themes
 
 ### Data / Integrity / UX / Reliability
@@ -117,6 +121,7 @@ Flutter 3.50 splits Material into a separate `material_ui` package. `table_calen
 - `material_ui`: Material widgets (Flutter 3.50 split)
 - `flutter_calendar_carousel`: calendar grid
 - `percent_indicator`: daily progress ring
+- `flutter_local_notifications`: local notifications
 - `csv`, `path_provider`, `intl`: export and formatting
 - `flutter_launcher_icons`, `launcher_name`: app icon and name
 
@@ -126,21 +131,28 @@ Flutter 3.50 splits Material into a separate `material_ui` package. `table_calen
 
 ``` text
 lib/
-├── main.dart                  # App + light/dark theme (deepPurple seed, orange accent)
+├── main.dart                  # App + light/dark theme (deepPurple seed, orange accent) + portrait lock
 ├── data/
 │   └── app_database.dart      # Drift table, queries, validation rules
 ├── providers/
 │   └── providers.dart         # Riverpod stream providers (open session, today, month)
 ├── screens/
 │   ├── app_shell.dart         # Bottom navigation
-│   ├── home_screen.dart       # Clock button, progress ring, today's sessions
-│   └── calendar_screen.dart   # Calendar, month total, day sessions, CSV export
+│   ├── home_screen.dart       # Clock button, progress ring, today's sessions, test notification FAB
+│   ├── calendar_screen.dart   # Calendar, month total, day sessions, CSV export
+│   └── stats_screen.dart      # Stats tab: week and month totals, averages, out time, history
 ├── widgets/
 │   ├── session_editor.dart    # Add / edit / delete dialog
 │   └── day_summary.dart       # First in / last out / span row
 └── utils/
     ├── time_utils.dart        # Durations, daily totals, day status, day summary
-    └── csv_export.dart        # CSV builder and Downloads writer
+    ├── csv_export.dart        # CSV builder and Downloads writer
+    ├── reminders.dart         # Morning and evening reminders (Mon-Fri, IST)
+    └── app_logger.dart        # Error logger
+
+test/
+└── utils/
+    └── time_utils_test.dart   # Unit tests covering time and session rules
 ```
 
 ### CSV export
@@ -237,7 +249,7 @@ flutter build apk --flavor beta
   - No night shifts: a session cannot cross midnight
   - Device time is trusted, so changing the phone clock changes the data
   - CSV export only: there is no in-app import or restore
-  - No automated tests
+  - Tests cover the time and session rules, not the UI
 
 ---
 

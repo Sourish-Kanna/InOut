@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:in_out/utils/reminders.dart';
 import 'package:intl/intl.dart';
@@ -185,20 +186,22 @@ class HomeScreen extends ConsumerWidget {
           ),
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () async {
-          final messenger = ScaffoldMessenger.of(context);
-          await showTestNotification();
-          messenger.showSnackBar(
-            const SnackBar(
-              content: Text('Test notification triggered'),
-              duration: Duration(seconds: 2),
-            ),
-          );
-        },
-        tooltip: 'Test Notification',
-        child: const Icon(Icons.notifications_active),
-      ),
+      floatingActionButton: kDebugMode
+          ? FloatingActionButton(
+              onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                await showTestNotification();
+                messenger.showSnackBar(
+                  const SnackBar(
+                    content: Text('Test notification triggered'),
+                    duration: Duration(seconds: 2),
+                  ),
+                );
+              },
+              tooltip: 'Test Notification',
+              child: const Icon(Icons.notifications_active),
+            )
+          : null,
     );
   }
 }
