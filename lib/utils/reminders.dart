@@ -48,6 +48,30 @@ Future<void> setUpReminders() async {
   }
 }
 
+/// Triggers an immediate test notification using the same channel as scheduled reminders.
+Future<void> showTestNotification() async {
+  try {
+    const details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        _channelId,
+        'Clock in/out reminders',
+        channelDescription: 'Morning and evening reminders to clock in and out',
+        importance: Importance.defaultImportance,
+        priority: Priority.defaultPriority,
+      ),
+    );
+
+    await _plugin.show(
+      id: 999,
+      title: 'InOut',
+      body: 'Time to clock in/out! (Test notification)',
+      notificationDetails: details,
+    );
+  } catch (e, st) {
+    AppLogger.error('Test notification failed', error: e, stackTrace: st);
+  }
+}
+
 Future<void> _schedule() async {
   const details = NotificationDetails(
     android: AndroidNotificationDetails(

@@ -1,12 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:in_out/utils/reminders.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:percent_indicator/percent_indicator.dart';
 
-import '../widgets/day_summary.dart';
 import '../data/app_database.dart';
 import '../providers/providers.dart';
 import '../utils/time_utils.dart';
+import '../widgets/day_summary.dart';
 import '../widgets/session_editor.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -183,6 +184,20 @@ class HomeScreen extends ConsumerWidget {
             ),
           ),
         ),
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () async {
+          final messenger = ScaffoldMessenger.of(context);
+          await showTestNotification();
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text('Test notification triggered'),
+              duration: Duration(seconds: 2),
+            ),
+          );
+        },
+        tooltip: 'Test Notification',
+        child: const Icon(Icons.notifications_active),
       ),
     );
   }

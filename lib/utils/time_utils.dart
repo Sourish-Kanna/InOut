@@ -58,8 +58,9 @@ DayStatus dayStatus({
   if (total >= dailyTarget) return DayStatus.met;
   if (total >= partialThreshold) return DayStatus.partial;
   if (total > Duration.zero) return DayStatus.short;
-  if (d.weekday >= DateTime.saturday)
+  if (d.weekday >= DateTime.saturday) {
     return DayStatus.none; // unworked weekends are not "missed"
+  }
   if (d == today) return DayStatus.none; // today, nothing logged yet
   return DayStatus.missed;
 }
