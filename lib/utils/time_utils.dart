@@ -61,12 +61,7 @@ DayStatus dayStatus({
 bool _isSameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
 
 class DaySummary {
-  const DaySummary({
-    required this.firstIn,
-    required this.lastOut,
-    required this.span,
-    required this.outTime,
-  });
+  const DaySummary({required this.firstIn, required this.lastOut, required this.span, required this.outTime});
 
   final DateTime firstIn;
   final DateTime? lastOut; // null while still clocked in
@@ -78,9 +73,7 @@ class DaySummary {
 DaySummary? daySummary(List<Session> sessions, DateTime now) {
   if (sessions.isEmpty) return null;
 
-  final first = sessions
-      .map((s) => s.clockIn)
-      .reduce((a, b) => a.isBefore(b) ? a : b);
+  final first = sessions.map((s) => s.clockIn).reduce((a, b) => a.isBefore(b) ? a : b);
   final hasOpen = sessions.any((s) => s.clockOut == null);
 
   DateTime? last;
@@ -93,9 +86,7 @@ DaySummary? daySummary(List<Session> sessions, DateTime now) {
       span = d.isNegative ? Duration.zero : d;
     }
   } else {
-    last = sessions
-        .map((s) => s.clockOut!)
-        .reduce((a, b) => a.isAfter(b) ? a : b);
+    last = sessions.map((s) => s.clockOut!).reduce((a, b) => a.isAfter(b) ? a : b);
     span = last.difference(first);
   }
 
@@ -105,10 +96,64 @@ DaySummary? daySummary(List<Session> sessions, DateTime now) {
     outTime = gap.isNegative ? Duration.zero : gap;
   }
 
-  return DaySummary(
-    firstIn: first,
-    lastOut: last,
-    span: span,
-    outTime: outTime,
-  );
+  return DaySummary(firstIn: first, lastOut: last, span: span, outTime: outTime);
+}
+
+/// Sunday 00:00 of the week containing [d] (matches the Sunday-first calendar).
+DateTime weekStartOf(DateTime d) => DateTime(d.year, d.month, d.day - (d.weekday % 7));
+
+/// Sessions grouped by the local date of their clock-in.
+Map<DateTime, List<Session>> groupByDay(Iterable<Session> sessions) {
+  final map = <DateTime, List<Session>>{};
+  for (final s in sessions) {
+    final k = DateTime(s.clockIn.year, s.clockIn.month, s.clockIn.day);
+    map.putIfAbsent(k, () => []).add(s);
+  }
+  return map;
+}
+
+class PeriodStats {
+  const PeriodStats({required this.worked, required this.outTime, required this.workedDays});
+
+  final Duration worked;
+  final Duration outTime;
+  final int workedDays;
+
+  Duration? get avgPerWorkedDay => workedDays == 0 ? null : Duration(microseconds: worked.inMicroseconds ~/ workedDays);
+
+  Duration? get avgOutPerWorkedDay =>
+      workedDays == 0 ? null : Duration(microseconds: outTime.inMicroseconds ~/ workedDays);
+}
+
+PeriodStats periodStats(List<Session> sessions, DateTime now) {
+  var worked = Duration.zero;
+  var out = Duration.zero;
+  var days = 0;
+  for (final list in groupByDay(sessions).values) {
+    final w = totalFor(list, now);
+    worked += w;
+    if (w > Duration.zero) days++;
+    out += daySummary(list, now)?.outTime ?? Duration.zero;
+  }
+  return PeriodStats(worked: worked, outTime: out, workedDays: days);
+}
+
+class WeeklyAverage {
+  const WeeklyAverage(this.average, this.weeks);
+  final Duration? average;
+  final int weeks; // weeks that actually had hours
+}
+
+/// Pass sessions from the last 4 COMPLETED weeks.
+/// Weeks with no hours (leave, holiday) are excluded from the average.
+WeeklyAverage weeklyAverage(List<Session> sessions, DateTime now) {
+  final perWeek = <DateTime, Duration>{};
+  for (final s in sessions) {
+    final k = weekStartOf(s.clockIn);
+    perWeek[k] = (perWeek[k] ?? Duration.zero) + sessionDuration(s, now);
+  }
+  final active = perWeek.values.where((d) => d > Duration.zero).toList();
+  if (active.isEmpty) return const WeeklyAverage(null, 0);
+  final total = active.fold(Duration.zero, (a, b) => a + b);
+  return WeeklyAverage(Duration(microseconds: total.inMicroseconds ~/ active.length), active.length);
 }
