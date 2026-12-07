@@ -43,14 +43,13 @@ jobs:
 
       - name: Rename APK
         run: |
-          mkdir -p build/test-apk
-          cp build/app/outputs/flutter-apk/app-beta-release.apk \
-            build/test-apk/InOut-Test.apk
+          DIR=build/app/outputs/flutter-apk
+          mv "$DIR/app-beta-release.apk" "$DIR/InOut-test-${{ github.run_number }}-arm64.apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
-          name: InOut-Test-APK
-          path: build/test-apk/InOut-Test.apk
+          name: InOut-Test-${{ github.run_number }}
+          path: build/app/outputs/flutter-apk/InOut-test-${{ github.run_number }}-arm64.apk
           if-no-files-found: error
           archive: false
