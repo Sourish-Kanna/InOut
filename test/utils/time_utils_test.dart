@@ -172,6 +172,23 @@ void main() {
   });
 
   group('daySummary and weeklyAverage', () {
+    test('excludeTodayStats removes only sessions clocked in today', () {
+      final now = DateTime(2026, 12, 7, 15);
+      final sessions = [
+        Session(
+          id: 1,
+          clockIn: DateTime(2026, 12, 6, 9),
+          clockOut: DateTime(2026, 12, 6, 17),
+        ),
+        Session(id: 2, clockIn: DateTime(2026, 12, 7, 9), clockOut: null),
+      ];
+
+      final filtered = excludeTodayStats(sessions, now);
+
+      expect(filtered, hasLength(1));
+      expect(filtered.single.id, 1);
+    });
+
     test('calculates the first-in, last-out, span, and break time', () {
       final now = DateTime(2026, 12, 4, 15);
       final sessions = [

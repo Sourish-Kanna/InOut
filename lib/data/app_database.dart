@@ -54,6 +54,15 @@ class AppDatabase extends _$AppDatabase {
         .watch();
   }
 
+  /// Earliest clock-in, or null when there are no sessions.
+  Stream<DateTime?> watchFirstClockIn() {
+    return (select(sessions)
+          ..orderBy([(s) => OrderingTerm.asc(s.clockIn)])
+          ..limit(1))
+        .watchSingleOrNull()
+        .map((s) => s?.clockIn);
+  }
+
   Future<void> punchIn() => transaction(() async {
     final open = await (select(
       sessions,

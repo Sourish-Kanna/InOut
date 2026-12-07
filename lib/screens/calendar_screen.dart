@@ -99,7 +99,20 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   Widget build(BuildContext context) {
     ref.watch(tickerProvider); // keeps open-session hours live
     final now = DateTime.now();
-    final monthKey = DateTime(_focused.year, _focused.month);
+    final firstSession = ref.watch(firstSessionDateProvider).value;
+    final firstDate = firstSession == null
+        ? DateTime(now.year, now.month)
+        : DateTime(firstSession.year, firstSession.month, firstSession.day);
+    final lastDate = DateTime(now.year, now.month + 1, 0);
+    DateTime clampDate(DateTime date) {
+      if (date.isBefore(firstDate)) return firstDate;
+      if (date.isAfter(lastDate)) return lastDate;
+      return DateTime(date.year, date.month, date.day);
+    }
+
+    final focused = clampDate(_focused);
+    final selected = clampDate(_selected);
+    final monthKey = DateTime(focused.year, focused.month);
     final sessions =
         ref.watch(monthSessionsProvider(monthKey)).value ?? const <Session>[];
 
@@ -110,7 +123,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     };
     final monthTotal = totalFor(sessions, now);
     final daySessions = sessions
-        .where((s) => _sameDay(s.clockIn, _selected))
+        .where((s) => _sameDay(s.clockIn, selected))
         .toList();
 
     final scheme = Theme.of(context).colorScheme;
@@ -194,8 +207,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               SizedBox(
                 height: 460,
                 child: CalendarCarousel<Duration>.month(
-                  selectedDate: _selected,
-                  focusedDate: _focused,
+                  selectedDate: selected,
+                  focusedDate: focused,
+                  firstDate: firstDate,
+                  lastDate: lastDate,
                   firstDayOfWeek: CalendarWeekday.monday,
                   header: const CalendarHeaderConfig(enableDatePicker: true),
                   layout: const CalendarLayoutConfig(
@@ -232,9 +247,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     ),
                     selected: CalendarDayStyle(
                       shape: cellShape,
-                      backgroundColor: fillFor(_selected),
+                      backgroundColor: fillFor(selected),
                       textStyle: TextStyle(
-                        color: textFor(_selected),
+                        color: textFor(selected),
                         fontWeight: FontWeight.w600,
                       ),
                       border: BorderSide(color: scheme.primary, width: 2.5),
@@ -263,6 +278,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   ),
                   // status color per day
                   dayStyleResolver: (context, day) {
+                    if (day.date.isBefore(firstDate)) return null;
                     final status = statusOf(day.date);
                     final c = _palette(status, dark);
                     if (c == null) return null;
@@ -273,10 +289,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     );
                   },
                   onDateSelected: (date, _) => setState(() {
-                    _selected = date;
-                    _focused = date;
+                    _selected = clampDate(date);
+                    _focused = clampDate(date);
                   }),
-                  onPageChanged: (anchor) => setState(() => _focused = anchor),
+                  onPageChanged: (anchor) =>
+                      setState(() => _focused = clampDate(anchor)),
                 ),
               ),
               _legend(dark, scheme),
@@ -293,7 +310,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: Text(
-                  '${_selected.day}/${_selected.month}/${_selected.year}',
+                  '${selected.day}/${selected.month}/${selected.year}',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
@@ -329,7 +346,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 padding: const EdgeInsets.all(16),
                 child: OutlinedButton.icon(
                   onPressed: () =>
-                      showSessionEditor(context, ref, day: _selected),
+                      showSessionEditor(context, ref, day: selected),
                   icon: const Icon(Icons.add),
                   label: const Text('Add session'),
                 ),

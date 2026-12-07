@@ -68,6 +68,13 @@ DayStatus dayStatus({
 bool _isSameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
 
+/// Excludes sessions recorded today from Stats calculations.
+List<Session> excludeTodayStats(List<Session> sessions, DateTime now) {
+  return sessions
+      .where((session) => !_isSameDay(session.clockIn, now))
+      .toList(growable: false);
+}
+
 class DaySummary {
   const DaySummary({
     required this.firstIn,

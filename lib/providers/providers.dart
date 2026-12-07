@@ -48,6 +48,18 @@ final weekSessionsProvider = StreamProvider<List<Session>>((ref) {
   return ref.watch(databaseProvider).watchSessionsBetween(start, end);
 });
 
+/// Sessions in the Sunday-Saturday week starting at [weekStart].
+final selectedWeekSessionsProvider =
+    StreamProvider.family<List<Session>, DateTime>((ref, weekStart) {
+      final end = DateTime(weekStart.year, weekStart.month, weekStart.day + 7);
+      return ref.watch(databaseProvider).watchSessionsBetween(weekStart, end);
+    });
+
+/// Date of the first recorded clock-in, or null when there are no sessions.
+final firstSessionDateProvider = StreamProvider<DateTime?>((ref) {
+  return ref.watch(databaseProvider).watchFirstClockIn();
+});
+
 /// The 4 completed weeks before this one (for the weekly average).
 final previousWeeksSessionsProvider = StreamProvider<List<Session>>((ref) {
   final thisWeek = weekStartOf(ref.watch(todayProvider));
