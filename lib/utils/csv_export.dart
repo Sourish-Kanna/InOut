@@ -50,14 +50,18 @@ Future<Directory> _exportDirectory() async {
 Future<ExportResult?> exportCsv(AppDatabase db) async {
   try {
     final sessions = await db.getAllSessions();
-    if (sessions.isEmpty) return null;
+    final monthSettingsList = await db.getAllMonthSettings();
+    if (sessions.isEmpty && monthSettingsList.isEmpty) return null;
 
     final dateFmt = DateFormat('yyyy-MM-dd');
     final dayFmt = DateFormat('EEE');
     final timeFmt = DateFormat('HH:mm');
 
-    final rows = <List<dynamic>>[
-      [
+    final rows = <List<dynamic>>[];
+
+    if (sessions.isNotEmpty) {
+      rows.add(['--- SESSIONS ---']);
+      rows.add([
         'ID',
         'Date',
         'Day',
@@ -66,22 +70,30 @@ Future<ExportResult?> exportCsv(AppDatabase db) async {
         'Minutes',
         'Hours',
         'Status',
-      ],
-    ];
-
-    for (final s in sessions) {
-      final out = s.clockOut;
-      final mins = out?.difference(s.clockIn).inMinutes;
-      rows.add([
-        s.id,
-        dateFmt.format(s.clockIn),
-        dayFmt.format(s.clockIn),
-        timeFmt.format(s.clockIn),
-        out == null ? '' : timeFmt.format(out),
-        mins ?? '',
-        mins == null ? '' : (mins / 60).toStringAsFixed(2),
-        out == null ? 'Open' : 'Completed',
       ]);
+      for (final s in sessions) {
+        final out = s.clockOut;
+        final mins = out?.difference(s.clockIn).inMinutes;
+        rows.add([
+          s.id,
+          dateFmt.format(s.clockIn),
+          dayFmt.format(s.clockIn),
+          timeFmt.format(s.clockIn),
+          out == null ? '' : timeFmt.format(out),
+          mins ?? '',
+          mins == null ? '' : (mins / 60).toStringAsFixed(2),
+          out == null ? 'Open' : 'Completed',
+        ]);
+      }
+    }
+
+    if (monthSettingsList.isNotEmpty) {
+      if (rows.isNotEmpty) rows.add([]);
+      rows.add(['--- MONTHLY WORKING DAYS OVERRIDES ---']);
+      rows.add(['Year', 'Month', 'Working Days']);
+      for (final ms in monthSettingsList) {
+        rows.add([ms.year, ms.month, ms.workingDays]);
+      }
     }
 
     final stamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());

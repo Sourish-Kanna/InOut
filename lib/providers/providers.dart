@@ -36,6 +36,17 @@ final monthSessionsProvider = StreamProvider.family<List<Session>, DateTime>((
   return ref.watch(databaseProvider).watchSessionsBetween(start, end);
 });
 
+/// Working days for a given month (defaults to 22 unless overridden).
+final monthWorkingDaysProvider = StreamProvider.family<int, DateTime>((
+  ref,
+  month,
+) {
+  return ref
+      .watch(databaseProvider)
+      .watchWorkingDays(month.year, month.month)
+      .map((d) => d ?? 22);
+});
+
 /// Ticks every 30s so "live" hours refresh. Used on Home only.
 final tickerProvider = StreamProvider<DateTime>((ref) {
   return Stream.periodic(const Duration(seconds: 30), (_) => DateTime.now());

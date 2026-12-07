@@ -29,6 +29,59 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   static bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
+  Future<void> _editWorkingDays(
+    BuildContext context,
+    WidgetRef ref,
+    DateTime month,
+    int currentDays,
+  ) async {
+    final controller = TextEditingController(text: currentDays.toString());
+    final db = ref.read(databaseProvider);
+    final res = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          'Working Days for ${DateFormat('MMMM yyyy').format(month)}',
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Default is 22 working days per month. Adjust this if the month has holidays or custom workdays.',
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: controller,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Working Days',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final val = int.tryParse(controller.text);
+              if (val != null && val > 0 && val <= 31) {
+                Navigator.pop(ctx, val);
+              }
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (res != null) {
+      await db.setWorkingDays(month.year, month.month, res);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.watch(tickerProvider); // keeps open session hours live
@@ -76,6 +129,9 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
         const <Session>[];
     final monthWithoutToday = excludeTodayStats(selectedMonthSessions, now);
 
+    final workingDays =
+        ref.watch(monthWorkingDaysProvider(_selectedMonth)).value ?? 22;
+
     final weekStats = periodStats(weekWithoutToday, now);
     final monthStats = periodStats(monthWithoutToday, now);
     final monthWeeklyAvg = weeklyAverage(monthWithoutToday, now);
@@ -94,15 +150,108 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
 
+    // Motivational badge based on average daily hours
+    String motivation = '✨ Keep up the great workflow!';
+    final avgHours = monthStats.avgPerWorkedDay?.inMinutes ?? 0;
+    if (avgHours >= 480) {
+      motivation = '🔥 On Fire! Target crushed consistently!';
+    } else if (avgHours >= 300) {
+      motivation = '⭐ Solid rhythm & great dedication!';
+    } else if (monthStats.workedDays > 0) {
+      motivation = '🌱 Every hour counts. Keep building!';
+    }
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Stats'), centerTitle: false),
+      appBar: AppBar(
+        title: const Text('Analytics & Stats'),
+        centerTitle: false,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.info_outline),
+            tooltip: 'Stats Info',
+            onPressed: () {
+              showDialog(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('Stats Guide'),
+                  content: const Text(
+                    'Swipe left/right on cards or use arrows to navigate past months and weeks. Stats automatically exclude today for complete historic accuracy. Tap the working days badge to override working days for any month.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Got it'),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ],
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 600),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
             children: [
-              // Month Selector Header
+              // Motivational Banner Card
+              Container(
+                margin: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: dark
+                        ? [
+                            scheme.primaryContainer.withValues(alpha: 0.6),
+                            scheme.tertiaryContainer.withValues(alpha: 0.4),
+                          ]
+                        : [
+                            scheme.primaryContainer.withValues(alpha: 0.8),
+                            scheme.secondaryContainer.withValues(alpha: 0.5),
+                          ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: scheme.primary.withValues(alpha: 0.2),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.insights_rounded,
+                      size: 32,
+                      color: scheme.primary,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Performance Pulse',
+                            style: Theme.of(context).textTheme.titleSmall
+                                ?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: scheme.onPrimaryContainer,
+                                ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            motivation,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Month Selector Header Card with Gesture Swipe
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onHorizontalDragEnd: (details) {
@@ -127,19 +276,19 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                   elevation: 0,
                   color: scheme.surfaceContainerHigh,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(20),
                     side: BorderSide(
-                      color: scheme.outlineVariant.withValues(alpha: 0.5),
+                      color: scheme.outlineVariant.withValues(alpha: 0.6),
                     ),
                   ),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 8,
+                      horizontal: 12,
+                      vertical: 12,
                     ),
                     child: Row(
                       children: [
-                        IconButton(
+                        IconButton.filledTonal(
                           icon: const Icon(Icons.chevron_left),
                           tooltip: 'Previous month',
                           onPressed: canMonthBack
@@ -161,36 +310,85 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                                 style: Theme.of(context).textTheme.titleMedium
                                     ?.copyWith(fontWeight: FontWeight.bold),
                               ),
-                              const SizedBox(height: 2),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isCurrentMonth
-                                      ? scheme.primaryContainer
-                                      : scheme.secondaryContainer,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Text(
-                                  isCurrentMonth
-                                      ? 'Current Month'
-                                      : 'Selected Month',
-                                  style: Theme.of(context).textTheme.labelSmall
-                                      ?.copyWith(
-                                        color: isCurrentMonth
-                                            ? scheme.onPrimaryContainer
-                                            : scheme.onSecondaryContainer,
-                                        fontWeight: FontWeight.w600,
+                              const SizedBox(height: 4),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isCurrentMonth
+                                          ? scheme.primary
+                                          : scheme.secondary,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      isCurrentMonth
+                                          ? '🌟 Current'
+                                          : '📅 Archived',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall
+                                          ?.copyWith(
+                                            color: isCurrentMonth
+                                                ? scheme.onPrimary
+                                                : scheme.onSecondary,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  InkWell(
+                                    onTap: () => _editWorkingDays(
+                                      context,
+                                      ref,
+                                      _selectedMonth,
+                                      workingDays,
+                                    ),
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 2,
                                       ),
-                                ),
+                                      decoration: BoxDecoration(
+                                        color: scheme.tertiaryContainer,
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.edit_calendar,
+                                            size: 12,
+                                            color: scheme.onTertiaryContainer,
+                                          ),
+                                          const SizedBox(width: 3),
+                                          Text(
+                                            '$workingDays days',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .labelSmall
+                                                ?.copyWith(
+                                                  color: scheme
+                                                      .onTertiaryContainer,
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
                         ),
                         if (!isCurrentMonth)
-                          IconButton(
+                          IconButton.filledTonal(
                             icon: const Icon(Icons.today),
                             tooltip: 'Current month',
                             onPressed: () {
@@ -199,7 +397,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                               });
                             },
                           ),
-                        IconButton(
+                        IconButton.filledTonal(
                           icon: const Icon(Icons.chevron_right),
                           tooltip: 'Next month',
                           onPressed: canMonthForward
@@ -220,7 +418,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
               ),
               const SizedBox(height: 16),
 
-              // KPI Grid Overview for Selected Month
+              // KPI Grid Overview for Selected Month with Swipe
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onHorizontalDragEnd: (details) {
@@ -247,21 +445,24 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                       children: [
                         Expanded(
                           child: _KpiCard(
-                            icon: Icons.access_time_filled,
+                            icon: Icons.timer_rounded,
                             iconColor: scheme.primary,
+                            badgeColor: scheme.primaryContainer,
                             label: 'Total Worked',
                             value: formatHm(monthStats.worked),
-                            subtitle: '${monthStats.workedDays} days worked',
+                            subtitle:
+                                '${monthStats.workedDays} / $workingDays days (${workingDays * 9}h target)',
                           ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: _KpiCard(
-                            icon: Icons.speed,
+                            icon: Icons.bolt_rounded,
                             iconColor: scheme.secondary,
+                            badgeColor: scheme.secondaryContainer,
                             label: 'Daily Average',
                             value: _hm(monthStats.avgPerWorkedDay),
-                            subtitle: 'per worked day',
+                            subtitle: 'per active day',
                           ),
                         ),
                       ],
@@ -271,8 +472,9 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                       children: [
                         Expanded(
                           child: _KpiCard(
-                            icon: Icons.free_breakfast,
+                            icon: Icons.coffee_rounded,
                             iconColor: scheme.tertiary,
+                            badgeColor: scheme.tertiaryContainer,
                             label: 'Out / Break Time',
                             value: formatHm(monthStats.outTime),
                             subtitle:
@@ -282,9 +484,10 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: _KpiCard(
-                            icon: Icons.calendar_view_week,
+                            icon: Icons.trending_up_rounded,
                             iconColor: Colors.blue.shade600,
-                            label: 'Weekly Avg',
+                            badgeColor: Colors.blue.shade100,
+                            label: 'Weekly Average',
                             value: _hm(monthWeeklyAvg.average),
                             subtitle: monthWeeklyAvg.weeks == 0
                                 ? 'No data'
@@ -296,13 +499,13 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 24),
 
-              // This Week Section
+              // Week Selector Header
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  IconButton(
+                  IconButton.filledTonal(
                     icon: const Icon(Icons.chevron_left),
                     tooltip: 'Previous week',
                     onPressed: canWeekBack
@@ -325,6 +528,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                           style: Theme.of(context).textTheme.titleMedium
                               ?.copyWith(fontWeight: FontWeight.bold),
                         ),
+                        const SizedBox(height: 2),
                         Text(
                           '${rangeFmt.format(weekStart)} - ${rangeFmt.format(weekEnd)}',
                           style: Theme.of(context).textTheme.bodySmall
@@ -333,7 +537,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                       ],
                     ),
                   ),
-                  IconButton(
+                  IconButton.filledTonal(
                     icon: const Icon(Icons.chevron_right),
                     tooltip: 'Next week',
                     onPressed: canWeekForward
@@ -352,7 +556,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
               ),
               const SizedBox(height: 8),
 
-              // Week Summary Cards
+              // Week Summary Cards with Swipe
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onHorizontalDragEnd: (details) {
@@ -379,9 +583,9 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                   elevation: 0,
                   color: scheme.surfaceContainerLow,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(20),
                     side: BorderSide(
-                      color: scheme.outlineVariant.withValues(alpha: 0.5),
+                      color: scheme.outlineVariant.withValues(alpha: 0.6),
                     ),
                   ),
                   child: Padding(
@@ -422,7 +626,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                         const Divider(height: 1),
                         const SizedBox(height: 12),
 
-                        // Day by day breakdown for this week
+                        // Day by day breakdown for this week with fun badges
                         for (var i = 0; i < 7; i++) ...[
                           () {
                             final day = DateTime(
@@ -442,51 +646,51 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                                     .clamp(0.0, 1.0);
 
                             Color barColor;
+                            String emoji = '';
                             if (worked >= dailyTarget) {
                               barColor = Colors.green.shade600;
+                              emoji = ' 🌟';
                             } else if (worked >= partialThreshold) {
                               barColor = Colors.amber.shade700;
+                              emoji = ' ⚡';
                             } else if (worked > Duration.zero) {
                               barColor = scheme.primary;
+                              emoji = ' ⏱️';
                             } else {
                               barColor = scheme.outlineVariant;
                             }
 
                             return Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              padding: const EdgeInsets.symmetric(vertical: 8),
                               child: Row(
                                 children: [
                                   SizedBox(
-                                    width: 85,
-                                    child: Row(
-                                      children: [
-                                        Text(
-                                          dayFmt.format(day),
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .bodySmall
-                                              ?.copyWith(
-                                                fontWeight: isWeekend
-                                                    ? FontWeight.bold
-                                                    : FontWeight.normal,
-                                                color: isWeekend
-                                                    ? (dark
-                                                          ? scheme
-                                                                .onTertiaryContainer
-                                                          : scheme.tertiary)
-                                                    : scheme.onSurface,
-                                              ),
-                                        ),
-                                      ],
+                                    width: 90,
+                                    child: Text(
+                                      '${dayFmt.format(day)}$emoji',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            fontWeight: isWeekend
+                                                ? FontWeight.bold
+                                                : FontWeight.w500,
+                                            color: isWeekend
+                                                ? (dark
+                                                      ? scheme
+                                                            .onTertiaryContainer
+                                                      : scheme.tertiary)
+                                                : scheme.onSurface,
+                                          ),
                                     ),
                                   ),
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: ClipRRect(
-                                      borderRadius: BorderRadius.circular(4),
+                                      borderRadius: BorderRadius.circular(6),
                                       child: LinearProgressIndicator(
                                         value: progress,
-                                        minHeight: 8,
+                                        minHeight: 10,
                                         backgroundColor: isWeekend
                                             ? (dark
                                                   ? scheme.tertiaryContainer
@@ -509,14 +713,14 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                                     child: Text(
                                       worked > Duration.zero
                                           ? '${formatHm(worked)}${out != null && out > Duration.zero ? ' (out ${_hm(out)})' : ''}'
-                                          : (isWeekend ? 'Rest' : '-'),
+                                          : (isWeekend ? 'Rest 🌴' : '-'),
                                       textAlign: TextAlign.end,
                                       style: Theme.of(context)
                                           .textTheme
                                           .bodySmall
                                           ?.copyWith(
                                             fontWeight: worked > Duration.zero
-                                                ? FontWeight.w600
+                                                ? FontWeight.bold
                                                 : FontWeight.normal,
                                             color: worked > Duration.zero
                                                 ? scheme.onSurface
@@ -546,6 +750,7 @@ class _KpiCard extends StatelessWidget {
   const _KpiCard({
     required this.icon,
     required this.iconColor,
+    required this.badgeColor,
     required this.label,
     required this.value,
     this.subtitle,
@@ -553,6 +758,7 @@ class _KpiCard extends StatelessWidget {
 
   final IconData icon;
   final Color iconColor;
+  final Color badgeColor;
   final String label;
   final String value;
   final String? subtitle;
@@ -564,25 +770,25 @@ class _KpiCard extends StatelessWidget {
       elevation: 0,
       color: theme.colorScheme.surfaceContainerLow,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(20),
         side: BorderSide(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
         ),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(6),
+                  padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: iconColor.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(8),
+                    color: badgeColor.withValues(alpha: 0.8),
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Icon(icon, size: 16, color: iconColor),
+                  child: Icon(icon, size: 18, color: iconColor),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -590,13 +796,14 @@ class _KpiCard extends StatelessWidget {
                     label,
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
                     ),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             Text(
               value,
               style: theme.textTheme.titleMedium?.copyWith(

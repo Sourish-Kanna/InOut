@@ -12,6 +12,15 @@ class Sessions extends Table {
       dateTime().nullable()(); // null = still clocked in
 }
 
+class MonthSettings extends Table {
+  IntColumn get year => integer()();
+  IntColumn get month => integer()();
+  IntColumn get workingDays => integer()();
+
+  @override
+  Set<Column> get primaryKey => {year, month};
+}
+
 class SessionException implements Exception {
   SessionException(this.message);
   final String message;
@@ -26,13 +35,25 @@ class StaleSessionException extends SessionException {
 bool _sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
 
-@DriftDatabase(tables: [Sessions])
+@DriftDatabase(tables: [Sessions, MonthSettings])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'punch_clock'));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) async {
+      await m.createAll();
+    },
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await m.createTable(monthSettings);
+      }
+    },
+  );
 
   /// The session with no clock_out, or null.
   Stream<Session?> watchOpenSession() {
@@ -62,6 +83,35 @@ class AppDatabase extends _$AppDatabase {
         .watchSingleOrNull()
         .map((s) => s?.clockIn);
   }
+
+  /// Working days override for [year, month], defaulting to 22.
+  Stream<int?> watchWorkingDays(int year, int month) {
+    return (select(monthSettings)
+          ..where((s) => s.year.equals(year) & s.month.equals(month)))
+        .watchSingleOrNull()
+        .map((row) => row?.workingDays);
+  }
+
+  Future<int> getWorkingDays(int year, int month) async {
+    final row =
+        await (select(monthSettings)
+              ..where((s) => s.year.equals(year) & s.month.equals(month)))
+            .getSingleOrNull();
+    return row?.workingDays ?? 22;
+  }
+
+  Future<void> setWorkingDays(int year, int month, int days) async {
+    await into(monthSettings).insertOnConflictUpdate(
+      MonthSettingsCompanion(
+        year: Value(year),
+        month: Value(month),
+        workingDays: Value(days),
+      ),
+    );
+  }
+
+  Future<List<MonthSetting>> getAllMonthSettings() =>
+      select(monthSettings).get();
 
   Future<void> punchIn() => transaction(() async {
     final open = await (select(

@@ -1,5 +1,6 @@
 import 'package:flutter_calendar_carousel/flutter_calendar_carousel.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/app_database.dart';
@@ -23,6 +24,59 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   static DateTime _key(DateTime d) => DateTime(d.year, d.month, d.day);
   static bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
+
+  Future<void> _editWorkingDays(
+    BuildContext context,
+    WidgetRef ref,
+    DateTime month,
+    int currentDays,
+  ) async {
+    final controller = TextEditingController(text: currentDays.toString());
+    final db = ref.read(databaseProvider);
+    final res = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          'Working Days for ${DateFormat('MMMM yyyy').format(month)}',
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Default is 22 working days per month. Adjust this if the month has holidays or custom workdays.',
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: controller,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Working Days',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final val = int.tryParse(controller.text);
+              if (val != null && val > 0 && val <= 31) {
+                Navigator.pop(ctx, val);
+              }
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (res != null) {
+      await db.setWorkingDays(month.year, month.month, res);
+    }
+  }
 
   /// (background, text) per status, tuned for light and dark.
   (Color, Color)? _palette(DayStatus s, bool dark) => switch (s) {
@@ -116,12 +170,20 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final sessions =
         ref.watch(monthSessionsProvider(monthKey)).value ?? const <Session>[];
 
+    final workingDays =
+        ref.watch(monthWorkingDaysProvider(monthKey)).value ?? 22;
+    final requiredMonthHours = dailyTarget * workingDays;
+
     final totals = dailyTotals(sessions, now);
     final openDays = {
       for (final s in sessions)
         if (s.clockOut == null) _key(s.clockIn),
     };
     final monthTotal = totalFor(sessions, now);
+    final monthLeft = requiredMonthHours > monthTotal
+        ? requiredMonthHours - monthTotal
+        : Duration.zero;
+
     final daySessions = sessions
         .where((s) => _sameDay(s.clockIn, selected))
         .toList();
@@ -164,14 +226,15 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Calendar'),
+        title: const Text('Calendar View'),
+        centerTitle: false,
         actions: [
           IconButton(
             icon: const Icon(Icons.today),
             tooltip: 'Today',
             onPressed: () => setState(() {
-              _focused = DateTime.now();
-              _selected = DateTime.now();
+              _focused = clampDate(DateTime.now());
+              _selected = clampDate(DateTime.now());
             }),
           ),
           IconButton(
@@ -203,152 +266,317 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 600),
           child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
             children: [
-              SizedBox(
-                height: 460,
-                child: CalendarCarousel<Duration>.month(
-                  selectedDate: selected,
-                  focusedDate: focused,
-                  firstDate: firstDate,
-                  lastDate: lastDate,
-                  firstDayOfWeek: CalendarWeekday.monday,
-                  header: const CalendarHeaderConfig(enableDatePicker: true),
-                  layout: const CalendarLayoutConfig(
-                    showOutsideDays: false,
-                    dayAspectRatio: 0.8, // taller cells: number + hours
-                    dayPadding: 2,
+              Card(
+                elevation: 0,
+                color: scheme.surfaceContainerLow,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                  side: BorderSide(
+                    color: scheme.outlineVariant.withValues(alpha: 0.6),
                   ),
-                  theme: CalendarCarouselThemeData(
-                    day: CalendarDayStyle(
-                      shape: cellShape,
-                      alignment: const Alignment(0, -0.35),
-                    ),
-                    weekend: CalendarDayStyle(
-                      shape: cellShape,
-                      alignment: const Alignment(0, -0.35),
-                      backgroundColor: dark
-                          ? scheme.tertiaryContainer.withValues(alpha: 0.25)
-                          : scheme.tertiaryContainer.withValues(alpha: 0.35),
-                      textStyle: TextStyle(
-                        color: dark
-                            ? scheme.onTertiaryContainer
-                            : scheme.tertiary,
-                        fontWeight: FontWeight.w600,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: SizedBox(
+                    height: 440,
+                    child: CalendarCarousel<Duration>.month(
+                      selectedDate: selected,
+                      focusedDate: focused,
+                      firstDayOfWeek: CalendarWeekday.monday,
+                      header: const CalendarHeaderConfig(
+                        enableDatePicker: true,
                       ),
-                    ),
-                    today: CalendarDayStyle(
-                      shape: cellShape,
-                      backgroundColor: fillFor(now),
-                      textStyle: TextStyle(
-                        color: textFor(now),
-                        fontWeight: FontWeight.w600,
+                      layout: const CalendarLayoutConfig(
+                        showOutsideDays: false,
+                        dayAspectRatio: 0.8, // taller cells: number + hours
+                        dayPadding: 2,
                       ),
-                      border: BorderSide(color: scheme.outline, width: 1.5),
-                    ),
-                    selected: CalendarDayStyle(
-                      shape: cellShape,
-                      backgroundColor: fillFor(selected),
-                      textStyle: TextStyle(
-                        color: textFor(selected),
-                        fontWeight: FontWeight.w600,
-                      ),
-                      border: BorderSide(color: scheme.primary, width: 2.5),
-                    ),
-                  ),
-                  // hours per day, passed to the calendar as the day's "event"
-                  eventsForDate: (date) {
-                    final t = totals[_key(date)];
-                    return (t == null || t == Duration.zero)
-                        ? const <Duration>[]
-                        : <Duration>[t];
-                  },
-                  markerBuilder: (context, day) => Align(
-                    alignment: Alignment.bottomCenter,
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Text(
-                        formatHm(day.events.first),
-                        style: TextStyle(
-                          fontSize: 9,
-                          fontWeight: FontWeight.w600,
-                          color: day.style.textStyle?.color,
+                      theme: CalendarCarouselThemeData(
+                        day: CalendarDayStyle(
+                          shape: cellShape,
+                          alignment: const Alignment(0, -0.35),
+                        ),
+                        weekend: CalendarDayStyle(
+                          shape: cellShape,
+                          alignment: const Alignment(0, -0.35),
+                          backgroundColor: dark
+                              ? scheme.tertiaryContainer.withValues(alpha: 0.25)
+                              : scheme.tertiaryContainer.withValues(
+                                  alpha: 0.35,
+                                ),
+                          textStyle: TextStyle(
+                            color: dark
+                                ? scheme.onTertiaryContainer
+                                : scheme.tertiary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        today: CalendarDayStyle(
+                          shape: cellShape,
+                          backgroundColor: fillFor(now),
+                          textStyle: TextStyle(
+                            color: textFor(now),
+                            fontWeight: FontWeight.w600,
+                          ),
+                          border: BorderSide(color: scheme.outline, width: 1.5),
+                        ),
+                        selected: CalendarDayStyle(
+                          shape: cellShape,
+                          backgroundColor: fillFor(selected),
+                          textStyle: TextStyle(
+                            color: textFor(selected),
+                            fontWeight: FontWeight.w600,
+                          ),
+                          border: BorderSide(color: scheme.primary, width: 2.5),
                         ),
                       ),
+                      // hours per day, passed to the calendar as the day's "event"
+                      eventsForDate: (date) {
+                        final t = totals[_key(date)];
+                        return (t == null || t == Duration.zero)
+                            ? const <Duration>[]
+                            : <Duration>[t];
+                      },
+                      markerBuilder: (context, day) => Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            formatHm(day.events.first),
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w600,
+                              color: day.style.textStyle?.color,
+                            ),
+                          ),
+                        ),
+                      ),
+                      // status color per day
+                      dayStyleResolver: (context, day) {
+                        if (day.date.isBefore(firstDate)) return null;
+                        final status = statusOf(day.date);
+                        final c = _palette(status, dark);
+                        if (c == null) return null;
+                        return CalendarDayStyle(
+                          backgroundColor: c.$1,
+                          textStyle: (day.style.textStyle ?? const TextStyle())
+                              .copyWith(
+                                color: c.$2,
+                                fontWeight: FontWeight.w600,
+                              ),
+                        );
+                      },
+                      onDateSelected: (date, _) => setState(() {
+                        _selected = clampDate(date);
+                        _focused = clampDate(date);
+                      }),
+                      onPageChanged: (anchor) =>
+                          setState(() => _focused = clampDate(anchor)),
                     ),
                   ),
-                  // status color per day
-                  dayStyleResolver: (context, day) {
-                    if (day.date.isBefore(firstDate)) return null;
-                    final status = statusOf(day.date);
-                    final c = _palette(status, dark);
-                    if (c == null) return null;
-                    return CalendarDayStyle(
-                      backgroundColor: c.$1,
-                      textStyle: (day.style.textStyle ?? const TextStyle())
-                          .copyWith(color: c.$2, fontWeight: FontWeight.w600),
-                    );
-                  },
-                  onDateSelected: (date, _) => setState(() {
-                    _selected = clampDate(date);
-                    _focused = clampDate(date);
-                  }),
-                  onPageChanged: (anchor) =>
-                      setState(() => _focused = clampDate(anchor)),
                 ),
               ),
+              const SizedBox(height: 8),
               _legend(dark, scheme),
+              const SizedBox(height: 12),
               Card(
-                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: ListTile(
-                  title: const Text('Month total'),
-                  trailing: Text(
-                    formatHm(monthTotal),
-                    style: Theme.of(context).textTheme.titleLarge,
+                elevation: 0,
+                color: scheme.primaryContainer.withValues(alpha: 0.5),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                  side: BorderSide(
+                    color: scheme.primary.withValues(alpha: 0.3),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.calendar_month_rounded,
+                                color: scheme.primary,
+                              ),
+                              const SizedBox(width: 12),
+                              Text(
+                                'Month Progress',
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                      color: scheme.onPrimaryContainer,
+                                    ),
+                              ),
+                            ],
+                          ),
+                          Text(
+                            '${formatHm(monthTotal)} / ${formatHm(requiredMonthHours)}',
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: scheme.primary,
+                                ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          InkWell(
+                            onTap: () => _editWorkingDays(
+                              context,
+                              ref,
+                              monthKey,
+                              workingDays,
+                            ),
+                            borderRadius: BorderRadius.circular(10),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.edit_calendar,
+                                    size: 14,
+                                    color: scheme.primary,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '$workingDays working days target (Tap to edit)',
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(
+                                          color: scheme.primary,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Text(
+                            monthLeft > Duration.zero
+                                ? '${formatHm(monthLeft)} left'
+                                : 'Target met! 🌟',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: monthLeft > Duration.zero
+                                      ? scheme.secondary
+                                      : Colors.green.shade700,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
               ),
+              const SizedBox(height: 16),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: Text(
-                  '${selected.day}/${selected.month}/${selected.year}',
-                  style: Theme.of(context).textTheme.titleMedium,
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      DateFormat('EEEE, d MMM yyyy').format(selected),
+                      style: Theme.of(context).textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.bold),
+                    ),
+                  ],
                 ),
               ),
+              const SizedBox(height: 8),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: DaySummaryRow(summary: daySummary(daySessions, now)),
               ),
+              const SizedBox(height: 12),
               if (daySessions.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Text('No sessions'),
-                )
-              else
-                for (final s in daySessions)
-                  ListTile(
-                    leading: Icon(
-                      s.clockOut == null
-                          ? Icons.timelapse
-                          : Icons.check_circle_outline,
-                    ),
-                    title: Text(
-                      '${formatTime(s.clockIn)} → ${s.clockOut == null ? 'now' : formatTime(s.clockOut!)}',
-                    ),
-                    trailing: Text(formatHm(sessionDuration(s, now))),
-                    onTap: () => showSessionEditor(
-                      context,
-                      ref,
-                      day: s.clockIn,
-                      session: s,
+                Card(
+                  elevation: 0,
+                  color: scheme.surfaceContainerLow,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: BorderSide(
+                      color: scheme.outlineVariant.withValues(alpha: 0.6),
                     ),
                   ),
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: OutlinedButton.icon(
-                  onPressed: () =>
-                      showSessionEditor(context, ref, day: selected),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add session'),
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Center(
+                      child: Text(
+                        'No sessions recorded for this day',
+                        style: TextStyle(color: scheme.onSurfaceVariant),
+                      ),
+                    ),
+                  ),
+                )
+              else
+                Card(
+                  elevation: 0,
+                  color: scheme.surfaceContainerLow,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                    side: BorderSide(
+                      color: scheme.outlineVariant.withValues(alpha: 0.6),
+                    ),
+                  ),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: daySessions.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (_, i) {
+                      final s = daySessions[i];
+                      final out = s.clockOut == null
+                          ? 'now'
+                          : formatTime(s.clockOut!);
+                      return ListTile(
+                        leading: Icon(
+                          s.clockOut == null
+                              ? Icons.timelapse
+                              : Icons.check_circle_outline,
+                          color: s.clockOut == null
+                              ? scheme.secondary
+                              : scheme.primary,
+                        ),
+                        title: Text(
+                          '${formatTime(s.clockIn)} → $out',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        trailing: Text(
+                          formatHm(sessionDuration(s, now)),
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        onTap: () => showSessionEditor(
+                          context,
+                          ref,
+                          day: s.clockIn,
+                          session: s,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: () => showSessionEditor(context, ref, day: selected),
+                icon: const Icon(Icons.add),
+                label: const Text('Add session for this day'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                 ),
               ),
             ],

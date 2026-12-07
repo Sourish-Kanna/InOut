@@ -70,7 +70,7 @@ void main() {
       expect(
         dayStatus(
           day: friday,
-          total: const Duration(hours: 5),
+          total: const Duration(hours: 6),
           now: now,
           inProgress: false,
         ),

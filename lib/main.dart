@@ -34,8 +34,40 @@ class InOutApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'InOut',
-      theme: ThemeData(colorScheme: _scheme(Brightness.light)),
-      darkTheme: ThemeData(colorScheme: _scheme(Brightness.dark)),
+      theme: ThemeData(
+        colorScheme: _scheme(Brightness.light),
+        useMaterial3: true,
+        cardTheme: CardThemeData(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+        ),
+        navigationBarTheme: NavigationBarThemeData(
+          elevation: 0,
+          indicatorShape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+        ),
+        appBarTheme: const AppBarTheme(centerTitle: false, elevation: 0),
+      ),
+      darkTheme: ThemeData(
+        colorScheme: _scheme(Brightness.dark),
+        useMaterial3: true,
+        cardTheme: CardThemeData(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+        ),
+        navigationBarTheme: NavigationBarThemeData(
+          elevation: 0,
+          indicatorShape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+        ),
+        appBarTheme: const AppBarTheme(centerTitle: false, elevation: 0),
+      ),
       themeMode: ThemeMode.system,
       home: const AppShell(),
     );

@@ -17,9 +17,13 @@ class $SessionsTable extends Sessions with TableInfo<$SessionsTable, Session> {
     hasAutoIncrement: true,
     type: DriftSqlType.int,
     requiredDuringInsert: false,
-    defaultConstraints: GeneratedColumn.constraintIsAlways('PRIMARY KEY AUTOINCREMENT'),
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
   );
-  static const VerificationMeta _clockInMeta = const VerificationMeta('clockIn');
+  static const VerificationMeta _clockInMeta = const VerificationMeta(
+    'clockIn',
+  );
   @override
   late final GeneratedColumn<DateTime> clockIn = GeneratedColumn<DateTime>(
     'clock_in',
@@ -28,7 +32,9 @@ class $SessionsTable extends Sessions with TableInfo<$SessionsTable, Session> {
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _clockOutMeta = const VerificationMeta('clockOut');
+  static const VerificationMeta _clockOutMeta = const VerificationMeta(
+    'clockOut',
+  );
   @override
   late final GeneratedColumn<DateTime> clockOut = GeneratedColumn<DateTime>(
     'clock_out',
@@ -45,19 +51,28 @@ class $SessionsTable extends Sessions with TableInfo<$SessionsTable, Session> {
   String get actualTableName => $name;
   static const String $name = 'sessions';
   @override
-  VerificationContext validateIntegrity(Insertable<Session> instance, {bool isInserting = false}) {
+  VerificationContext validateIntegrity(
+    Insertable<Session> instance, {
+    bool isInserting = false,
+  }) {
     final context = VerificationContext();
     final data = instance.toColumns(true);
     if (data.containsKey('id')) {
       context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
     }
     if (data.containsKey('clock_in')) {
-      context.handle(_clockInMeta, clockIn.isAcceptableOrUnknown(data['clock_in']!, _clockInMeta));
+      context.handle(
+        _clockInMeta,
+        clockIn.isAcceptableOrUnknown(data['clock_in']!, _clockInMeta),
+      );
     } else if (isInserting) {
       context.missing(_clockInMeta);
     }
     if (data.containsKey('clock_out')) {
-      context.handle(_clockOutMeta, clockOut.isAcceptableOrUnknown(data['clock_out']!, _clockOutMeta));
+      context.handle(
+        _clockOutMeta,
+        clockOut.isAcceptableOrUnknown(data['clock_out']!, _clockOutMeta),
+      );
     }
     return context;
   }
@@ -68,9 +83,18 @@ class $SessionsTable extends Sessions with TableInfo<$SessionsTable, Session> {
   Session map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return Session(
-      id: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}id'])!,
-      clockIn: attachedDatabase.typeMapping.read(DriftSqlType.dateTime, data['${effectivePrefix}clock_in'])!,
-      clockOut: attachedDatabase.typeMapping.read(DriftSqlType.dateTime, data['${effectivePrefix}clock_out']),
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      clockIn: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}clock_in'],
+      )!,
+      clockOut: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}clock_out'],
+      ),
     );
   }
 
@@ -100,11 +124,16 @@ class Session extends DataClass implements Insertable<Session> {
     return SessionsCompanion(
       id: Value(id),
       clockIn: Value(clockIn),
-      clockOut: clockOut == null && nullToAbsent ? const Value.absent() : Value(clockOut),
+      clockOut: clockOut == null && nullToAbsent
+          ? const Value.absent()
+          : Value(clockOut),
     );
   }
 
-  factory Session.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+  factory Session.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return Session(
       id: serializer.fromJson<int>(json['id']),
@@ -122,7 +151,11 @@ class Session extends DataClass implements Insertable<Session> {
     };
   }
 
-  Session copyWith({int? id, DateTime? clockIn, Value<DateTime?> clockOut = const Value.absent()}) => Session(
+  Session copyWith({
+    int? id,
+    DateTime? clockIn,
+    Value<DateTime?> clockOut = const Value.absent(),
+  }) => Session(
     id: id ?? this.id,
     clockIn: clockIn ?? this.clockIn,
     clockOut: clockOut.present ? clockOut.value : this.clockOut,
@@ -150,7 +183,10 @@ class Session extends DataClass implements Insertable<Session> {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      (other is Session && other.id == this.id && other.clockIn == this.clockIn && other.clockOut == this.clockOut);
+      (other is Session &&
+          other.id == this.id &&
+          other.clockIn == this.clockIn &&
+          other.clockOut == this.clockOut);
 }
 
 class SessionsCompanion extends UpdateCompanion<Session> {
@@ -179,8 +215,16 @@ class SessionsCompanion extends UpdateCompanion<Session> {
     });
   }
 
-  SessionsCompanion copyWith({Value<int>? id, Value<DateTime>? clockIn, Value<DateTime?>? clockOut}) {
-    return SessionsCompanion(id: id ?? this.id, clockIn: clockIn ?? this.clockIn, clockOut: clockOut ?? this.clockOut);
+  SessionsCompanion copyWith({
+    Value<int>? id,
+    Value<DateTime>? clockIn,
+    Value<DateTime?>? clockOut,
+  }) {
+    return SessionsCompanion(
+      id: id ?? this.id,
+      clockIn: clockIn ?? this.clockIn,
+      clockOut: clockOut ?? this.clockOut,
+    );
   }
 
   @override
@@ -209,14 +253,283 @@ class SessionsCompanion extends UpdateCompanion<Session> {
   }
 }
 
+class $MonthSettingsTable extends MonthSettings
+    with TableInfo<$MonthSettingsTable, MonthSetting> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $MonthSettingsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _yearMeta = const VerificationMeta('year');
+  @override
+  late final GeneratedColumn<int> year = GeneratedColumn<int>(
+    'year',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _monthMeta = const VerificationMeta('month');
+  @override
+  late final GeneratedColumn<int> month = GeneratedColumn<int>(
+    'month',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _workingDaysMeta = const VerificationMeta(
+    'workingDays',
+  );
+  @override
+  late final GeneratedColumn<int> workingDays = GeneratedColumn<int>(
+    'working_days',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [year, month, workingDays];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'month_settings';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<MonthSetting> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('year')) {
+      context.handle(
+        _yearMeta,
+        year.isAcceptableOrUnknown(data['year']!, _yearMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_yearMeta);
+    }
+    if (data.containsKey('month')) {
+      context.handle(
+        _monthMeta,
+        month.isAcceptableOrUnknown(data['month']!, _monthMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_monthMeta);
+    }
+    if (data.containsKey('working_days')) {
+      context.handle(
+        _workingDaysMeta,
+        workingDays.isAcceptableOrUnknown(
+          data['working_days']!,
+          _workingDaysMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_workingDaysMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {year, month};
+  @override
+  MonthSetting map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return MonthSetting(
+      year: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}year'],
+      )!,
+      month: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}month'],
+      )!,
+      workingDays: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}working_days'],
+      )!,
+    );
+  }
+
+  @override
+  $MonthSettingsTable createAlias(String alias) {
+    return $MonthSettingsTable(attachedDatabase, alias);
+  }
+}
+
+class MonthSetting extends DataClass implements Insertable<MonthSetting> {
+  final int year;
+  final int month;
+  final int workingDays;
+  const MonthSetting({
+    required this.year,
+    required this.month,
+    required this.workingDays,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['year'] = Variable<int>(year);
+    map['month'] = Variable<int>(month);
+    map['working_days'] = Variable<int>(workingDays);
+    return map;
+  }
+
+  MonthSettingsCompanion toCompanion(bool nullToAbsent) {
+    return MonthSettingsCompanion(
+      year: Value(year),
+      month: Value(month),
+      workingDays: Value(workingDays),
+    );
+  }
+
+  factory MonthSetting.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return MonthSetting(
+      year: serializer.fromJson<int>(json['year']),
+      month: serializer.fromJson<int>(json['month']),
+      workingDays: serializer.fromJson<int>(json['workingDays']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'year': serializer.toJson<int>(year),
+      'month': serializer.toJson<int>(month),
+      'workingDays': serializer.toJson<int>(workingDays),
+    };
+  }
+
+  MonthSetting copyWith({int? year, int? month, int? workingDays}) =>
+      MonthSetting(
+        year: year ?? this.year,
+        month: month ?? this.month,
+        workingDays: workingDays ?? this.workingDays,
+      );
+  MonthSetting copyWithCompanion(MonthSettingsCompanion data) {
+    return MonthSetting(
+      year: data.year.present ? data.year.value : this.year,
+      month: data.month.present ? data.month.value : this.month,
+      workingDays: data.workingDays.present
+          ? data.workingDays.value
+          : this.workingDays,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MonthSetting(')
+          ..write('year: $year, ')
+          ..write('month: $month, ')
+          ..write('workingDays: $workingDays')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(year, month, workingDays);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is MonthSetting &&
+          other.year == this.year &&
+          other.month == this.month &&
+          other.workingDays == this.workingDays);
+}
+
+class MonthSettingsCompanion extends UpdateCompanion<MonthSetting> {
+  final Value<int> year;
+  final Value<int> month;
+  final Value<int> workingDays;
+  final Value<int> rowid;
+  const MonthSettingsCompanion({
+    this.year = const Value.absent(),
+    this.month = const Value.absent(),
+    this.workingDays = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  MonthSettingsCompanion.insert({
+    required int year,
+    required int month,
+    required int workingDays,
+    this.rowid = const Value.absent(),
+  }) : year = Value(year),
+       month = Value(month),
+       workingDays = Value(workingDays);
+  static Insertable<MonthSetting> custom({
+    Expression<int>? year,
+    Expression<int>? month,
+    Expression<int>? workingDays,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (year != null) 'year': year,
+      if (month != null) 'month': month,
+      if (workingDays != null) 'working_days': workingDays,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  MonthSettingsCompanion copyWith({
+    Value<int>? year,
+    Value<int>? month,
+    Value<int>? workingDays,
+    Value<int>? rowid,
+  }) {
+    return MonthSettingsCompanion(
+      year: year ?? this.year,
+      month: month ?? this.month,
+      workingDays: workingDays ?? this.workingDays,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (year.present) {
+      map['year'] = Variable<int>(year.value);
+    }
+    if (month.present) {
+      map['month'] = Variable<int>(month.value);
+    }
+    if (workingDays.present) {
+      map['working_days'] = Variable<int>(workingDays.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MonthSettingsCompanion(')
+          ..write('year: $year, ')
+          ..write('month: $month, ')
+          ..write('workingDays: $workingDays, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $SessionsTable sessions = $SessionsTable(this);
+  late final $MonthSettingsTable monthSettings = $MonthSettingsTable(this);
   @override
-  Iterable<TableInfo<Table, Object?>> get allTables => allSchemaEntities.whereType<TableInfo<Table, Object?>>();
+  Iterable<TableInfo<Table, Object?>> get allTables =>
+      allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
-  List<DatabaseSchemaEntity> get allSchemaEntities => [sessions];
+  List<DatabaseSchemaEntity> get allSchemaEntities => [sessions, monthSettings];
 }
 
 typedef $$SessionsTableCreateCompanionBuilder = SessionsCompanion Function({
@@ -230,7 +543,8 @@ typedef $$SessionsTableUpdateCompanionBuilder = SessionsCompanion Function({
   Value<DateTime?> clockOut,
 });
 
-class $$SessionsTableFilterComposer extends Composer<_$AppDatabase, $SessionsTable> {
+class $$SessionsTableFilterComposer
+    extends Composer<_$AppDatabase, $SessionsTable> {
   $$SessionsTableFilterComposer({
     required super.$db,
     required super.$table,
@@ -238,16 +552,24 @@ class $$SessionsTableFilterComposer extends Composer<_$AppDatabase, $SessionsTab
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  ColumnFilters<int> get id => $composableBuilder(column: $table.id, builder: (column) => ColumnFilters(column));
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
 
-  ColumnFilters<DateTime> get clockIn =>
-      $composableBuilder(column: $table.clockIn, builder: (column) => ColumnFilters(column));
+  ColumnFilters<DateTime> get clockIn => $composableBuilder(
+    column: $table.clockIn,
+    builder: (column) => ColumnFilters(column),
+  );
 
-  ColumnFilters<DateTime> get clockOut =>
-      $composableBuilder(column: $table.clockOut, builder: (column) => ColumnFilters(column));
+  ColumnFilters<DateTime> get clockOut => $composableBuilder(
+    column: $table.clockOut,
+    builder: (column) => ColumnFilters(column),
+  );
 }
 
-class $$SessionsTableOrderingComposer extends Composer<_$AppDatabase, $SessionsTable> {
+class $$SessionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $SessionsTable> {
   $$SessionsTableOrderingComposer({
     required super.$db,
     required super.$table,
@@ -255,16 +577,24 @@ class $$SessionsTableOrderingComposer extends Composer<_$AppDatabase, $SessionsT
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  ColumnOrderings<int> get id => $composableBuilder(column: $table.id, builder: (column) => ColumnOrderings(column));
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
 
-  ColumnOrderings<DateTime> get clockIn =>
-      $composableBuilder(column: $table.clockIn, builder: (column) => ColumnOrderings(column));
+  ColumnOrderings<DateTime> get clockIn => $composableBuilder(
+    column: $table.clockIn,
+    builder: (column) => ColumnOrderings(column),
+  );
 
-  ColumnOrderings<DateTime> get clockOut =>
-      $composableBuilder(column: $table.clockOut, builder: (column) => ColumnOrderings(column));
+  ColumnOrderings<DateTime> get clockOut => $composableBuilder(
+    column: $table.clockOut,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
-class $$SessionsTableAnnotationComposer extends Composer<_$AppDatabase, $SessionsTable> {
+class $$SessionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SessionsTable> {
   $$SessionsTableAnnotationComposer({
     required super.$db,
     required super.$table,
@@ -272,11 +602,14 @@ class $$SessionsTableAnnotationComposer extends Composer<_$AppDatabase, $Session
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  GeneratedColumn<int> get id => $composableBuilder(column: $table.id, builder: (column) => column);
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
 
-  GeneratedColumn<DateTime> get clockIn => $composableBuilder(column: $table.clockIn, builder: (column) => column);
+  GeneratedColumn<DateTime> get clockIn =>
+      $composableBuilder(column: $table.clockIn, builder: (column) => column);
 
-  GeneratedColumn<DateTime> get clockOut => $composableBuilder(column: $table.clockOut, builder: (column) => column);
+  GeneratedColumn<DateTime> get clockOut =>
+      $composableBuilder(column: $table.clockOut, builder: (column) => column);
 }
 
 class $$SessionsTableTableManager
@@ -299,24 +632,36 @@ class $$SessionsTableTableManager
         TableManagerState(
           db: db,
           table: table,
-          createFilteringComposer: () => $$SessionsTableFilterComposer($db: db, $table: table),
-          createOrderingComposer: () => $$SessionsTableOrderingComposer($db: db, $table: table),
-          createComputedFieldComposer: () => $$SessionsTableAnnotationComposer($db: db, $table: table),
+          createFilteringComposer: () =>
+              $$SessionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SessionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SessionsTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback: ({
             Value<int> id = const Value.absent(),
             Value<DateTime> clockIn = const Value.absent(),
             Value<DateTime?> clockOut = const Value.absent(),
           }) => SessionsCompanion(id: id, clockIn: clockIn, clockOut: clockOut),
-          createCompanionCallback: ({
-            Value<int> id = const Value.absent(),
-            required DateTime clockIn,
-            Value<DateTime?> clockOut = const Value.absent(),
-          }) => SessionsCompanion.insert(id: id, clockIn: clockIn, clockOut: clockOut),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required DateTime clockIn,
+                Value<DateTime?> clockOut = const Value.absent(),
+              }) => SessionsCompanion.insert(
+                id: id,
+                clockIn: clockIn,
+                clockOut: clockOut,
+              ),
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
                   e.readTable<$SessionsTable, Session>(table),
-                  BaseReferences<_$AppDatabase, $SessionsTable, Session>(db, table, e),
+                  BaseReferences<_$AppDatabase, $SessionsTable, Session>(
+                    db,
+                    table,
+                    e,
+                  ),
                 ),
               )
               .toList(),
@@ -339,9 +684,185 @@ typedef $$SessionsTableProcessedTableManager =
       Session,
       PrefetchHooks Function()
     >;
+typedef $$MonthSettingsTableCreateCompanionBuilder =
+    MonthSettingsCompanion Function({
+      required int year,
+      required int month,
+      required int workingDays,
+      Value<int> rowid,
+    });
+typedef $$MonthSettingsTableUpdateCompanionBuilder =
+    MonthSettingsCompanion Function({
+      Value<int> year,
+      Value<int> month,
+      Value<int> workingDays,
+      Value<int> rowid,
+    });
+
+class $$MonthSettingsTableFilterComposer
+    extends Composer<_$AppDatabase, $MonthSettingsTable> {
+  $$MonthSettingsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get year => $composableBuilder(
+    column: $table.year,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get month => $composableBuilder(
+    column: $table.month,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get workingDays => $composableBuilder(
+    column: $table.workingDays,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$MonthSettingsTableOrderingComposer
+    extends Composer<_$AppDatabase, $MonthSettingsTable> {
+  $$MonthSettingsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get year => $composableBuilder(
+    column: $table.year,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get month => $composableBuilder(
+    column: $table.month,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get workingDays => $composableBuilder(
+    column: $table.workingDays,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$MonthSettingsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $MonthSettingsTable> {
+  $$MonthSettingsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get year =>
+      $composableBuilder(column: $table.year, builder: (column) => column);
+
+  GeneratedColumn<int> get month =>
+      $composableBuilder(column: $table.month, builder: (column) => column);
+
+  GeneratedColumn<int> get workingDays => $composableBuilder(
+    column: $table.workingDays,
+    builder: (column) => column,
+  );
+}
+
+class $$MonthSettingsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $MonthSettingsTable,
+          MonthSetting,
+          $$MonthSettingsTableFilterComposer,
+          $$MonthSettingsTableOrderingComposer,
+          $$MonthSettingsTableAnnotationComposer,
+          $$MonthSettingsTableCreateCompanionBuilder,
+          $$MonthSettingsTableUpdateCompanionBuilder,
+          (
+            MonthSetting,
+            BaseReferences<_$AppDatabase, $MonthSettingsTable, MonthSetting>,
+          ),
+          MonthSetting,
+          PrefetchHooks Function()
+        > {
+  $$MonthSettingsTableTableManager(_$AppDatabase db, $MonthSettingsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$MonthSettingsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$MonthSettingsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$MonthSettingsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> year = const Value.absent(),
+                Value<int> month = const Value.absent(),
+                Value<int> workingDays = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => MonthSettingsCompanion(
+                year: year,
+                month: month,
+                workingDays: workingDays,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required int year,
+                required int month,
+                required int workingDays,
+                Value<int> rowid = const Value.absent(),
+              }) => MonthSettingsCompanion.insert(
+                year: year,
+                month: month,
+                workingDays: workingDays,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$MonthSettingsTable, MonthSetting>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $MonthSettingsTable,
+                    MonthSetting
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$MonthSettingsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $MonthSettingsTable,
+      MonthSetting,
+      $$MonthSettingsTableFilterComposer,
+      $$MonthSettingsTableOrderingComposer,
+      $$MonthSettingsTableAnnotationComposer,
+      $$MonthSettingsTableCreateCompanionBuilder,
+      $$MonthSettingsTableUpdateCompanionBuilder,
+      (
+        MonthSetting,
+        BaseReferences<_$AppDatabase, $MonthSettingsTable, MonthSetting>,
+      ),
+      MonthSetting,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
   $AppDatabaseManager(this._db);
-  $$SessionsTableTableManager get sessions => $$SessionsTableTableManager(_db, _db.sessions);
+  $$SessionsTableTableManager get sessions =>
+      $$SessionsTableTableManager(_db, _db.sessions);
+  $$MonthSettingsTableTableManager get monthSettings =>
+      $$MonthSettingsTableTableManager(_db, _db.monthSettings);
 }
