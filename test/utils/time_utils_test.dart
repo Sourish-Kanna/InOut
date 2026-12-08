@@ -172,6 +172,11 @@ void main() {
   });
 
   group('daySummary and weeklyAverage', () {
+    test('weekStartOf returns Monday for Monday and Sunday', () {
+      expect(weekStartOf(DateTime(2026, 12, 7, 15)), DateTime(2026, 12, 7));
+      expect(weekStartOf(DateTime(2026, 12, 13, 15)), DateTime(2026, 12, 7));
+    });
+
     test('excludeTodayStats removes only sessions clocked in today', () {
       final now = DateTime(2026, 12, 7, 15);
       final sessions = [

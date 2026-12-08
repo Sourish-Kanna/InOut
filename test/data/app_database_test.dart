@@ -100,4 +100,23 @@ void main() {
       ),
     );
   });
+
+  test('persists and validates target settings', () async {
+    await db.setAppSettings(
+      dailyTarget: const Duration(hours: 7, minutes: 30),
+      partialThreshold: const Duration(hours: 4, minutes: 30),
+    );
+
+    final setting = await db.getAppSettings();
+    expect(setting?.dailyTargetMinutes, 450);
+    expect(setting?.partialThresholdMinutes, 270);
+
+    expect(
+      db.setAppSettings(
+        dailyTarget: const Duration(hours: 5),
+        partialThreshold: const Duration(hours: 5),
+      ),
+      throwsA(isA<SessionException>()),
+    );
+  });
 }

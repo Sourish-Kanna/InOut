@@ -21,6 +21,15 @@ class MonthSettings extends Table {
   Set<Column> get primaryKey => {year, month};
 }
 
+class AppSettings extends Table {
+  IntColumn get id => integer()();
+  IntColumn get dailyTargetMinutes => integer()();
+  IntColumn get partialThresholdMinutes => integer()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 class SessionException implements Exception {
   SessionException(this.message);
   final String message;
@@ -35,13 +44,13 @@ class StaleSessionException extends SessionException {
 bool _sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
 
-@DriftDatabase(tables: [Sessions, MonthSettings])
+@DriftDatabase(tables: [Sessions, MonthSettings, AppSettings])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'punch_clock'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -51,6 +60,9 @@ class AppDatabase extends _$AppDatabase {
     onUpgrade: (m, from, to) async {
       if (from < 2) {
         await m.createTable(monthSettings);
+      }
+      if (from < 3) {
+        await m.createTable(appSettings);
       }
     },
   );
@@ -112,6 +124,36 @@ class AppDatabase extends _$AppDatabase {
 
   Future<List<MonthSetting>> getAllMonthSettings() =>
       select(monthSettings).get();
+
+  Stream<AppSetting?> watchAppSettings() =>
+      (select(appSettings)..where((s) => s.id.equals(1))).watchSingleOrNull();
+
+  Future<AppSetting?> getAppSettings() =>
+      (select(appSettings)..where((s) => s.id.equals(1))).getSingleOrNull();
+
+  Future<void> setAppSettings({
+    required Duration dailyTarget,
+    required Duration partialThreshold,
+  }) async {
+    if (dailyTarget <= Duration.zero) {
+      throw SessionException('Daily target must be greater than zero');
+    }
+    if (partialThreshold <= Duration.zero) {
+      throw SessionException('Partial threshold must be greater than zero');
+    }
+    if (partialThreshold >= dailyTarget) {
+      throw SessionException(
+        'Partial threshold must be less than the daily target',
+      );
+    }
+    await into(appSettings).insertOnConflictUpdate(
+      AppSettingsCompanion(
+        id: const Value(1),
+        dailyTargetMinutes: Value(dailyTarget.inMinutes),
+        partialThresholdMinutes: Value(partialThreshold.inMinutes),
+      ),
+    );
+  }
 
   Future<void> punchIn() => transaction(() async {
     final open = await (select(

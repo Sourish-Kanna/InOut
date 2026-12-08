@@ -49,14 +49,16 @@ DayStatus dayStatus({
   required Duration total,
   required DateTime now,
   required bool inProgress, // open session started on this day
+  Duration target = dailyTarget,
+  Duration threshold = partialThreshold,
 }) {
   final d = DateTime(day.year, day.month, day.day);
   final today = DateTime(now.year, now.month, now.day);
 
   if (d.isAfter(today)) return DayStatus.none;
   if (inProgress) return DayStatus.inProgress; // blue only while running
-  if (total >= dailyTarget) return DayStatus.met;
-  if (total >= partialThreshold) return DayStatus.partial;
+  if (total >= target) return DayStatus.met;
+  if (total >= threshold) return DayStatus.partial;
   if (total > Duration.zero) return DayStatus.short;
   if (d.weekday >= DateTime.saturday) {
     return DayStatus.none; // unworked weekends are not "missed"
@@ -128,9 +130,9 @@ DaySummary? daySummary(List<Session> sessions, DateTime now) {
   );
 }
 
-/// Sunday 00:00 of the week containing [d] (matches the Sunday-first calendar).
+/// Monday 00:00 of the week containing [d].
 DateTime weekStartOf(DateTime d) =>
-    DateTime(d.year, d.month, d.day - (d.weekday % 7));
+    DateTime(d.year, d.month, d.day - (d.weekday - DateTime.monday));
 
 /// Sessions grouped by the local date of their clock-in.
 Map<DateTime, List<Session>> groupByDay(Iterable<Session> sessions) {

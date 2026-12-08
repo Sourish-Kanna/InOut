@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/app_database.dart';
 import '../providers/providers.dart';
+import '../theme/status_colors.dart';
 import '../utils/csv_export.dart';
 import '../utils/time_utils.dart';
 import '../widgets/day_summary.dart';
@@ -24,6 +25,131 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   static DateTime _key(DateTime d) => DateTime(d.year, d.month, d.day);
   static bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
+
+  Future<void> _editTargets(BuildContext context, WidgetRef ref) async {
+    final settings = await ref.read(databaseProvider).getAppSettings();
+    final target = settings == null
+        ? dailyTarget
+        : Duration(minutes: settings.dailyTargetMinutes);
+    final threshold = settings == null
+        ? partialThreshold
+        : Duration(minutes: settings.partialThresholdMinutes);
+    final targetHours = TextEditingController(text: target.inHours.toString());
+    final targetMinutes = TextEditingController(
+      text: target.inMinutes.remainder(60).toString(),
+    );
+    final thresholdHours = TextEditingController(
+      text: threshold.inHours.toString(),
+    );
+    final thresholdMinutes = TextEditingController(
+      text: threshold.inMinutes.remainder(60).toString(),
+    );
+
+    if (!context.mounted) return;
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit targets'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Daily target'),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: targetHours,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Hours'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    controller: targetMinutes,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Minutes'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            const Text('Partial threshold'),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: thresholdHours,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Hours'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    controller: thresholdMinutes,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Minutes'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (result != true) return;
+
+    final targetH = int.tryParse(targetHours.text) ?? -1;
+    final targetM = int.tryParse(targetMinutes.text) ?? -1;
+    final thresholdH = int.tryParse(thresholdHours.text) ?? -1;
+    final thresholdM = int.tryParse(thresholdMinutes.text) ?? -1;
+    final nextTarget = Duration(hours: targetH, minutes: targetM);
+    final nextThreshold = Duration(hours: thresholdH, minutes: thresholdM);
+    if (targetH < 0 ||
+        targetM < 0 ||
+        targetM > 59 ||
+        thresholdH < 0 ||
+        thresholdM < 0 ||
+        thresholdM > 59 ||
+        nextTarget <= Duration.zero ||
+        nextThreshold <= Duration.zero ||
+        nextThreshold >= nextTarget) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Enter positive times and keep partial below the daily target.',
+          ),
+        ),
+      );
+      return;
+    }
+    try {
+      await ref
+          .read(databaseProvider)
+          .setAppSettings(
+            dailyTarget: nextTarget,
+            partialThreshold: nextThreshold,
+          );
+    } on SessionException catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
 
   Future<void> _editWorkingDays(
     BuildContext context,
@@ -78,28 +204,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     }
   }
 
-  /// (background, text) per status, tuned for light and dark.
-  (Color, Color)? _palette(DayStatus s, bool dark) => switch (s) {
-    DayStatus.met =>
-      dark
-          ? (Colors.green.shade800, Colors.green.shade50)
-          : (Colors.green.shade200, Colors.green.shade900),
-    DayStatus.partial =>
-      dark
-          ? (Colors.amber.shade800, Colors.amber.shade50)
-          : (Colors.amber.shade200, Colors.amber.shade900),
-    DayStatus.short =>
-      dark
-          ? (Colors.red.shade800, Colors.red.shade50)
-          : (Colors.red.shade200, Colors.red.shade900),
-    DayStatus.missed =>
-      dark
-          ? (Colors.red.shade900.withValues(alpha: 0.35), Colors.red.shade200)
-          : (Colors.red.shade50, Colors.red.shade400),
-    DayStatus.inProgress =>
-      dark
-          ? (Colors.blue.shade800, Colors.blue.shade50)
-          : (Colors.blue.shade200, Colors.blue.shade900),
+  (Color, Color)? _palette(DayStatus s, StatusColors status) => switch (s) {
+    DayStatus.met => (status.met, status.metText),
+    DayStatus.partial => (status.partial, status.partialText),
+    DayStatus.short => (status.short, status.shortText),
+    DayStatus.missed => (status.missed, status.missedText),
+    DayStatus.inProgress => (status.inProgress, status.inProgressText),
     DayStatus.none => null,
   };
 
@@ -119,26 +229,32 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     ],
   );
 
-  Widget _legend(bool dark, ColorScheme scheme) => Padding(
+  Widget _legend(
+    bool dark,
+    ColorScheme scheme,
+    StatusColors status,
+    Duration target,
+    Duration threshold,
+  ) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
     child: Wrap(
       spacing: 12,
       runSpacing: 6,
       children: [
         _legendChip(
-          _palette(DayStatus.met, dark)!.$1,
-          '${dailyTarget.inHours}h+',
+          _palette(DayStatus.met, status)!.$1,
+          '${formatHm(target)}+',
         ),
         _legendChip(
-          _palette(DayStatus.partial, dark)!.$1,
-          '${partialThreshold.inHours}-${dailyTarget.inHours}h',
+          _palette(DayStatus.partial, status)!.$1,
+          '${formatHm(threshold)}-${formatHm(target)}',
         ),
         _legendChip(
-          _palette(DayStatus.short, dark)!.$1,
-          'under ${partialThreshold.inHours}h',
+          _palette(DayStatus.short, status)!.$1,
+          'under ${formatHm(threshold)}',
         ),
-        _legendChip(_palette(DayStatus.missed, dark)!.$1, 'missed'),
-        _legendChip(_palette(DayStatus.inProgress, dark)!.$1, 'in progress'),
+        _legendChip(_palette(DayStatus.missed, status)!.$1, 'missed'),
+        _legendChip(_palette(DayStatus.inProgress, status)!.$1, 'in progress'),
         _legendChip(
           dark
               ? scheme.tertiaryContainer.withValues(alpha: 0.25)
@@ -172,14 +288,19 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
     final workingDays =
         ref.watch(monthWorkingDaysProvider(monthKey)).value ?? 22;
-    final requiredMonthHours = dailyTarget * workingDays;
+    final targetSettings =
+        ref.watch(targetSettingsProvider).value ??
+        (dailyTarget, partialThreshold);
+    final effectiveTarget = targetSettings.$1;
+    final effectiveThreshold = targetSettings.$2;
+    final requiredMonthHours = effectiveTarget * workingDays;
 
     final totals = dailyTotals(sessions, now);
     final openDays = {
       for (final s in sessions)
         if (s.clockOut == null) _key(s.clockIn),
     };
-    final monthTotal = totalFor(sessions, now);
+    final monthTotal = totalFor(excludeTodayStats(sessions, now), now);
     final monthLeft = requiredMonthHours > monthTotal
         ? requiredMonthHours - monthTotal
         : Duration.zero;
@@ -190,6 +311,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
     final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final status = Theme.of(context).extension<StatusColors>()!;
     final cellShape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(12),
     );
@@ -201,11 +323,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         total: totals[k] ?? Duration.zero,
         now: now,
         inProgress: openDays.contains(k),
+        target: effectiveTarget,
+        threshold: effectiveThreshold,
       );
     }
 
     Color fillFor(DateTime d) {
-      final statusColor = _palette(statusOf(d), dark)?.$1;
+      final statusColor = _palette(statusOf(d), status)?.$1;
       if (statusColor != null) return statusColor;
       if (d.weekday >= DateTime.saturday) {
         return dark
@@ -216,7 +340,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     }
 
     Color textFor(DateTime d) {
-      final statusTextColor = _palette(statusOf(d), dark)?.$2;
+      final statusTextColor = _palette(statusOf(d), status)?.$2;
       if (statusTextColor != null) return statusTextColor;
       if (d.weekday >= DateTime.saturday) {
         return dark ? scheme.onTertiaryContainer : scheme.tertiary;
@@ -229,36 +353,70 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         title: const Text('Calendar View'),
         centerTitle: false,
         actions: [
-          IconButton(
-            icon: const Icon(Icons.today),
-            tooltip: 'Today',
-            onPressed: () => setState(() {
-              _focused = clampDate(DateTime.now());
-              _selected = clampDate(DateTime.now());
-            }),
-          ),
-          IconButton(
-            icon: const Icon(Icons.download),
-            tooltip: 'Export CSV',
-            onPressed: () async {
-              final messenger = ScaffoldMessenger.of(context);
-              try {
-                final r = await exportCsv(ref.read(databaseProvider));
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      r == null
-                          ? 'Nothing to export yet'
-                          : 'Saved to ${r.displayPath}',
-                    ),
-                  ),
-                );
-              } catch (_) {
-                messenger.showSnackBar(
-                  const SnackBar(content: Text('Export failed')),
-                );
+          PopupMenuButton<String>(
+            tooltip: 'Calendar options',
+            icon: const Icon(Icons.more_vert),
+            onSelected: (value) async {
+              switch (value) {
+                case 'today':
+                  setState(() {
+                    _focused = clampDate(DateTime.now());
+                    _selected = clampDate(DateTime.now());
+                  });
+                case 'export':
+                  final messenger = ScaffoldMessenger.of(context);
+                  try {
+                    final r = await exportCsv(ref.read(databaseProvider));
+                    messenger.showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          r == null
+                              ? 'Nothing to export yet'
+                              : 'Saved to ${r.displayPath}',
+                        ),
+                      ),
+                    );
+                  } catch (_) {
+                    messenger.showSnackBar(
+                      const SnackBar(content: Text('Export failed')),
+                    );
+                  }
+                case 'targets':
+                  await _editTargets(context, ref);
+                case 'working':
+                  await _editWorkingDays(context, ref, monthKey, workingDays);
               }
             },
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: 'today',
+                child: ListTile(
+                  leading: Icon(Icons.today),
+                  title: Text('Today'),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'export',
+                child: ListTile(
+                  leading: Icon(Icons.download),
+                  title: Text('Export CSV'),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'targets',
+                child: ListTile(
+                  leading: Icon(Icons.tune),
+                  title: Text('Edit Targets'),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'working',
+                child: ListTile(
+                  leading: Icon(Icons.edit_calendar),
+                  title: Text('Edit Working Days'),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -356,8 +514,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       // status color per day
                       dayStyleResolver: (context, day) {
                         if (day.date.isBefore(firstDate)) return null;
-                        final status = statusOf(day.date);
-                        final c = _palette(status, dark);
+                        final dayStatusValue = statusOf(day.date);
+                        final c = _palette(dayStatusValue, status);
                         if (c == null) return null;
                         return CalendarDayStyle(
                           backgroundColor: c.$1,
@@ -379,7 +537,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              _legend(dark, scheme),
+              _legend(
+                dark,
+                scheme,
+                status,
+                effectiveTarget,
+                effectiveThreshold,
+              ),
               const SizedBox(height: 12),
               Card(
                 elevation: 0,
@@ -428,51 +592,50 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          InkWell(
-                            onTap: () => _editWorkingDays(
-                              context,
-                              ref,
-                              monthKey,
-                              workingDays,
-                            ),
-                            borderRadius: BorderRadius.circular(10),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.event_available,
+                                size: 14,
+                                color: scheme.primary,
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.edit_calendar,
-                                    size: 14,
-                                    color: scheme.primary,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    '$workingDays working days target (Tap to edit)',
-                                    style: Theme.of(context).textTheme.bodySmall
-                                        ?.copyWith(
-                                          color: scheme.primary,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                  ),
-                                ],
+                              const SizedBox(width: 4),
+                              Text(
+                                '$workingDays working days',
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: scheme.primary,
+                                      fontWeight: FontWeight.bold,
+                                    ),
                               ),
-                            ),
+                            ],
                           ),
-                          Text(
-                            monthLeft > Duration.zero
-                                ? '${formatHm(monthLeft)} left'
-                                : 'Target met! 🌟',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  color: monthLeft > Duration.zero
-                                      ? scheme.secondary
-                                      : Colors.green.shade700,
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (monthLeft == Duration.zero)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 4),
+                                  child: Icon(
+                                    Icons.check_circle,
+                                    size: 16,
+                                    color: status.met,
+                                  ),
                                 ),
+                              Text(
+                                monthLeft > Duration.zero
+                                    ? '${formatHm(monthLeft)} left'
+                                    : 'Target met',
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                      color: monthLeft > Duration.zero
+                                          ? scheme.secondary
+                                          : status.metText,
+                                    ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -549,9 +712,34 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                               ? scheme.secondary
                               : scheme.primary,
                         ),
-                        title: Text(
-                          '${formatTime(s.clockIn)} → $out',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        title: Row(
+                          children: [
+                            Text(
+                              formatTime(s.clockIn),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                              ),
+                              child: Icon(
+                                Icons.arrow_right_alt,
+                                size: 18,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                            Expanded(
+                              child: Text(
+                                out,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                         trailing: Text(
                           formatHm(sessionDuration(s, now)),

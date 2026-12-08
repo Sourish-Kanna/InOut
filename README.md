@@ -38,7 +38,7 @@ Design constraints:
 - **Multiple sessions per day** (lunch breaks, stepping out)
 - **Live daily total** with a progress ring toward a fixed daily target (8 hours)
 - **First in, last out and the span between them** for any day
-- **Calendar view** (Sunday-first) with hours per day and color coding
+- **Calendar view** (Monday-first) with hours per day and theme-aware color coding
 - **Monthly total** that follows the visible month
 - **Stats tab: week and month totals, weekly average, daily average, out time**
 - **Out time between sessions**
@@ -47,6 +47,7 @@ Design constraints:
 - **Add, edit and delete sessions** manually
 - **CSV export** straight to `Downloads/InOut/` on Android
 - Light and dark themes
+- Editable daily target and partial-threshold settings
 
 ### Data / Integrity / UX / Reliability
 

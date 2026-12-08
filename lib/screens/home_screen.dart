@@ -7,6 +7,7 @@ import 'package:percent_indicator/percent_indicator.dart';
 
 import '../data/app_database.dart';
 import '../providers/providers.dart';
+import '../theme/status_colors.dart';
 import '../utils/time_utils.dart';
 import '../widgets/day_summary.dart';
 import '../widgets/session_editor.dart';
@@ -28,42 +29,19 @@ class HomeScreen extends ConsumerWidget {
     final todayStart = DateTime(now.year, now.month, now.day);
     final staleOpen = open != null && open.clockIn.isBefore(todayStart);
     final scheme = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final status = Theme.of(context).extension<StatusColors>()!;
+    final effectiveTargets =
+        ref.watch(targetSettingsProvider).value ??
+        (dailyTarget, partialThreshold);
+    final effectiveTarget = effectiveTargets.$1;
 
-    final progress = (total.inMinutes / dailyTarget.inMinutes)
+    final progress = (total.inMinutes / effectiveTarget.inMinutes)
         .clamp(0.0, 1.0)
         .toDouble();
-    final remaining = dailyTarget - total;
+    final remaining = effectiveTarget - total;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('InOut Tracker'),
-        centerTitle: false,
-        actions: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Chip(
-              avatar: Icon(
-                isIn ? Icons.fiber_manual_record : Icons.radio_button_unchecked,
-                size: 14,
-                color: isIn ? Colors.green : scheme.outline,
-              ),
-              label: Text(
-                isIn ? 'Clocked In' : 'Clocked Out',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: isIn ? Colors.green.shade700 : scheme.onSurfaceVariant,
-                ),
-              ),
-              backgroundColor: isIn
-                  ? Colors.green.withValues(alpha: 0.15)
-                  : scheme.surfaceContainerHighest,
-              side: BorderSide.none,
-            ),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('InOut Tracker'), centerTitle: false),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -85,38 +63,6 @@ class HomeScreen extends ConsumerWidget {
                           'Since ${formatTime(open.clockIn)} on '
                           '${open.clockIn.day}/${open.clockIn.month}',
                         ),
-                      ),
-                    ),
-                  if (progress >= 1.0)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.green.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: Colors.green.withValues(alpha: 0.4),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          const Text('🎉', style: TextStyle(fontSize: 20)),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              'Daily target of 9h successfully reached!',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: dark
-                                    ? Colors.green.shade200
-                                    : Colors.green.shade800,
-                              ),
-                            ),
-                          ),
-                        ],
                       ),
                     ),
                   Card(
@@ -147,7 +93,7 @@ class HomeScreen extends ConsumerWidget {
                             circularStrokeCap: CircularStrokeCap.round,
                             backgroundColor: scheme.surfaceContainerHighest,
                             progressColor: progress >= 1
-                                ? Colors.green
+                                ? status.met
                                 : scheme.secondary,
                             center: Column(
                               mainAxisSize: MainAxisSize.min,
@@ -162,15 +108,24 @@ class HomeScreen extends ConsumerWidget {
                                 Text(
                                   remaining > Duration.zero
                                       ? '${formatHm(remaining)} left'
-                                      : 'Target met 🌟',
+                                      : 'Target met',
                                   style: Theme.of(context).textTheme.bodySmall
                                       ?.copyWith(
                                         color: progress >= 1
-                                            ? Colors.green.shade700
+                                            ? status.metText
                                             : scheme.onSurfaceVariant,
                                         fontWeight: FontWeight.w600,
                                       ),
                                 ),
+                                if (progress >= 1)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 2),
+                                    child: Icon(
+                                      Icons.check_circle,
+                                      size: 18,
+                                      color: status.met,
+                                    ),
+                                  ),
                               ],
                             ),
                           ),
@@ -282,11 +237,34 @@ class HomeScreen extends ConsumerWidget {
                                         ? scheme.secondary
                                         : scheme.primary,
                                   ),
-                                  title: Text(
-                                    '${formatTime(s.clockIn)} → $out',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                                  title: Row(
+                                    children: [
+                                      Text(
+                                        formatTime(s.clockIn),
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                        ),
+                                        child: Icon(
+                                          Icons.arrow_right_alt,
+                                          size: 18,
+                                          color: scheme.onSurfaceVariant,
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: Text(
+                                          out,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                   trailing: Text(
                                     formatHm(sessionDuration(s, now)),

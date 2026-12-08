@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/app_database.dart';
 import '../providers/providers.dart';
+import '../theme/status_colors.dart';
 import '../utils/time_utils.dart';
 
 class StatsScreen extends ConsumerStatefulWidget {
@@ -28,59 +29,6 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   static String _hm(Duration? d) => d == null ? '-' : formatHm(d);
   static bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
-
-  Future<void> _editWorkingDays(
-    BuildContext context,
-    WidgetRef ref,
-    DateTime month,
-    int currentDays,
-  ) async {
-    final controller = TextEditingController(text: currentDays.toString());
-    final db = ref.read(databaseProvider);
-    final res = await showDialog<int>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          'Working Days for ${DateFormat('MMMM yyyy').format(month)}',
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Default is 22 working days per month. Adjust this if the month has holidays or custom workdays.',
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: controller,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Working Days',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final val = int.tryParse(controller.text);
-              if (val != null && val > 0 && val <= 31) {
-                Navigator.pop(ctx, val);
-              }
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    if (res != null) {
-      await db.setWorkingDays(month.year, month.month, res);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -149,17 +97,12 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
 
     final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
-
-    // Motivational badge based on average daily hours
-    String motivation = '✨ Keep up the great workflow!';
-    final avgHours = monthStats.avgPerWorkedDay?.inMinutes ?? 0;
-    if (avgHours >= 480) {
-      motivation = '🔥 On Fire! Target crushed consistently!';
-    } else if (avgHours >= 300) {
-      motivation = '⭐ Solid rhythm & great dedication!';
-    } else if (monthStats.workedDays > 0) {
-      motivation = '🌱 Every hour counts. Keep building!';
-    }
+    final status = Theme.of(context).extension<StatusColors>()!;
+    final targetSettings =
+        ref.watch(targetSettingsProvider).value ??
+        (dailyTarget, partialThreshold);
+    final effectiveTarget = targetSettings.$1;
+    final effectiveThreshold = targetSettings.$2;
 
     return Scaffold(
       appBar: AppBar(
@@ -175,7 +118,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                 builder: (ctx) => AlertDialog(
                   title: const Text('Stats Guide'),
                   content: const Text(
-                    'Swipe left/right on cards or use arrows to navigate past months and weeks. Stats automatically exclude today for complete historic accuracy. Tap the working days badge to override working days for any month.',
+                    'Swipe left/right on cards or use arrows to navigate past months and weeks. Stats automatically exclude today for complete historic accuracy. Working days are read-only here and can be changed from Calendar.',
                   ),
                   actions: [
                     TextButton(
@@ -195,62 +138,6 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
             children: [
-              // Motivational Banner Card
-              Container(
-                margin: const EdgeInsets.only(bottom: 16),
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: dark
-                        ? [
-                            scheme.primaryContainer.withValues(alpha: 0.6),
-                            scheme.tertiaryContainer.withValues(alpha: 0.4),
-                          ]
-                        : [
-                            scheme.primaryContainer.withValues(alpha: 0.8),
-                            scheme.secondaryContainer.withValues(alpha: 0.5),
-                          ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: scheme.primary.withValues(alpha: 0.2),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.insights_rounded,
-                      size: 32,
-                      color: scheme.primary,
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Performance Pulse',
-                            style: Theme.of(context).textTheme.titleSmall
-                                ?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  color: scheme.onPrimaryContainer,
-                                ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            motivation,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
               // Month Selector Header Card with Gesture Swipe
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
@@ -320,66 +207,30 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                                       vertical: 2,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: isCurrentMonth
-                                          ? scheme.primary
-                                          : scheme.secondary,
+                                      color: scheme.tertiaryContainer,
                                       borderRadius: BorderRadius.circular(10),
                                     ),
-                                    child: Text(
-                                      isCurrentMonth
-                                          ? '🌟 Current'
-                                          : '📅 Archived',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelSmall
-                                          ?.copyWith(
-                                            color: isCurrentMonth
-                                                ? scheme.onPrimary
-                                                : scheme.onSecondary,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  InkWell(
-                                    onTap: () => _editWorkingDays(
-                                      context,
-                                      ref,
-                                      _selectedMonth,
-                                      workingDays,
-                                    ),
-                                    borderRadius: BorderRadius.circular(10),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: scheme.tertiaryContainer,
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            Icons.edit_calendar,
-                                            size: 12,
-                                            color: scheme.onTertiaryContainer,
-                                          ),
-                                          const SizedBox(width: 3),
-                                          Text(
-                                            '$workingDays days',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .labelSmall
-                                                ?.copyWith(
-                                                  color: scheme
-                                                      .onTertiaryContainer,
-                                                  fontWeight: FontWeight.bold,
-                                                ),
-                                          ),
-                                        ],
-                                      ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.event_available,
+                                          size: 12,
+                                          color: scheme.onTertiaryContainer,
+                                        ),
+                                        const SizedBox(width: 3),
+                                        Text(
+                                          '$workingDays days',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelSmall
+                                              ?.copyWith(
+                                                color:
+                                                    scheme.onTertiaryContainer,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ],
@@ -450,8 +301,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                             badgeColor: scheme.primaryContainer,
                             label: 'Total Worked',
                             value: formatHm(monthStats.worked),
-                            subtitle:
-                                '${monthStats.workedDays} / $workingDays days (${workingDays * 9}h target)',
+                            subtitle: '${monthStats.workedDays} active days',
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -485,8 +335,8 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                         Expanded(
                           child: _KpiCard(
                             icon: Icons.trending_up_rounded,
-                            iconColor: Colors.blue.shade600,
-                            badgeColor: Colors.blue.shade100,
+                            iconColor: scheme.primary,
+                            badgeColor: scheme.primaryContainer,
                             label: 'Weekly Average',
                             value: _hm(monthWeeklyAvg.average),
                             subtitle: monthWeeklyAvg.weeks == 0
@@ -642,20 +492,22 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                             final worked = totalFor(list, now);
                             final out = daySummary(list, now)?.outTime;
                             final progress =
-                                (worked.inMinutes / dailyTarget.inMinutes)
+                                (worked.inMinutes / effectiveTarget.inMinutes)
                                     .clamp(0.0, 1.0);
 
                             Color barColor;
-                            String emoji = '';
-                            if (worked >= dailyTarget) {
-                              barColor = Colors.green.shade600;
-                              emoji = ' 🌟';
-                            } else if (worked >= partialThreshold) {
-                              barColor = Colors.amber.shade700;
-                              emoji = ' ⚡';
+                            Widget? targetIcon;
+                            if (worked >= effectiveTarget) {
+                              barColor = status.met;
+                              targetIcon = Icon(
+                                Icons.check_circle,
+                                size: 14,
+                                color: status.metText,
+                              );
+                            } else if (worked >= effectiveThreshold) {
+                              barColor = status.partial;
                             } else if (worked > Duration.zero) {
-                              barColor = scheme.primary;
-                              emoji = ' ⏱️';
+                              barColor = status.short;
                             } else {
                               barColor = scheme.outlineVariant;
                             }
@@ -665,23 +517,34 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                               child: Row(
                                 children: [
                                   SizedBox(
-                                    width: 90,
-                                    child: Text(
-                                      '${dayFmt.format(day)}$emoji',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(
-                                            fontWeight: isWeekend
-                                                ? FontWeight.bold
-                                                : FontWeight.w500,
-                                            color: isWeekend
-                                                ? (dark
-                                                      ? scheme
-                                                            .onTertiaryContainer
-                                                      : scheme.tertiary)
-                                                : scheme.onSurface,
+                                    width: 105,
+                                    child: Row(
+                                      children: [
+                                        if (targetIcon != null) ...[
+                                          targetIcon,
+                                          const SizedBox(width: 4),
+                                        ],
+                                        Expanded(
+                                          child: Text(
+                                            dayFmt.format(day),
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall
+                                                ?.copyWith(
+                                                  fontWeight: isWeekend
+                                                      ? FontWeight.bold
+                                                      : FontWeight.w500,
+                                                  color: isWeekend
+                                                      ? (dark
+                                                            ? scheme
+                                                                  .onTertiaryContainer
+                                                            : scheme.tertiary)
+                                                      : scheme.onSurface,
+                                                ),
                                           ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                   const SizedBox(width: 8),
@@ -713,7 +576,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                                     child: Text(
                                       worked > Duration.zero
                                           ? '${formatHm(worked)}${out != null && out > Duration.zero ? ' (out ${_hm(out)})' : ''}'
-                                          : (isWeekend ? 'Rest 🌴' : '-'),
+                                          : (isWeekend ? 'Rest' : '-'),
                                       textAlign: TextAlign.end,
                                       style: Theme.of(context)
                                           .textTheme

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'screens/app_shell.dart';
 import 'utils/reminders.dart';
+import 'theme/status_colors.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -37,6 +38,7 @@ class InOutApp extends StatelessWidget {
       theme: ThemeData(
         colorScheme: _scheme(Brightness.light),
         useMaterial3: true,
+        extensions: const [StatusColors.light],
         cardTheme: CardThemeData(
           elevation: 0,
           shape: RoundedRectangleBorder(
@@ -54,6 +56,7 @@ class InOutApp extends StatelessWidget {
       darkTheme: ThemeData(
         colorScheme: _scheme(Brightness.dark),
         useMaterial3: true,
+        extensions: const [StatusColors.dark],
         cardTheme: CardThemeData(
           elevation: 0,
           shape: RoundedRectangleBorder(

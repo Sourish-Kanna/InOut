@@ -47,19 +47,31 @@ final monthWorkingDaysProvider = StreamProvider.family<int, DateTime>((
       .map((d) => d ?? 22);
 });
 
+final targetSettingsProvider = StreamProvider<(Duration, Duration)>((ref) {
+  return ref.watch(databaseProvider).watchAppSettings().map((setting) {
+    final target = setting == null
+        ? dailyTarget
+        : Duration(minutes: setting.dailyTargetMinutes);
+    final threshold = setting == null
+        ? partialThreshold
+        : Duration(minutes: setting.partialThresholdMinutes);
+    return (target, threshold);
+  });
+});
+
 /// Ticks every 30s so "live" hours refresh. Used on Home only.
 final tickerProvider = StreamProvider<DateTime>((ref) {
   return Stream.periodic(const Duration(seconds: 30), (_) => DateTime.now());
 });
 
-/// Sessions in the current Sunday-Saturday week.
+/// Sessions in the current Monday-Sunday week.
 final weekSessionsProvider = StreamProvider<List<Session>>((ref) {
   final start = weekStartOf(ref.watch(todayProvider));
   final end = DateTime(start.year, start.month, start.day + 7);
   return ref.watch(databaseProvider).watchSessionsBetween(start, end);
 });
 
-/// Sessions in the Sunday-Saturday week starting at [weekStart].
+/// Sessions in the Monday-Sunday week starting at [weekStart].
 final selectedWeekSessionsProvider =
     StreamProvider.family<List<Session>, DateTime>((ref, weekStart) {
       final end = DateTime(weekStart.year, weekStart.month, weekStart.day + 7);
