@@ -596,25 +596,29 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                             children: [
                               Icon(
                                 Icons.calendar_month_rounded,
-                                size: 16,
-                                color: scheme.primary,
+                                size: 14,
+                                color: scheme.onPrimaryContainer.withValues(
+                                  alpha: 0.7,
+                                ),
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: 4),
                               Text(
-                                'Month Progress',
-                                style: Theme.of(context).textTheme.labelMedium
+                                'Month',
+                                style: Theme.of(context).textTheme.labelSmall
                                     ?.copyWith(
-                                      color: scheme.onPrimaryContainer,
+                                      color: scheme.onPrimaryContainer
+                                          .withValues(alpha: 0.75),
                                     ),
                               ),
                             ],
                           ),
                           Text(
                             '${formatHm(monthTotal)} / ${formatHm(requiredMonthHours)}',
-                            style: Theme.of(context).textTheme.titleMedium
+                            style: Theme.of(context).textTheme.headlineSmall
                                 ?.copyWith(
                                   fontWeight: FontWeight.bold,
                                   color: scheme.primary,
+                                  height: 1.1,
                                 ),
                           ),
                         ],
