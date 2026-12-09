@@ -456,7 +456,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       key: ValueKey(_calendarNavigationRevision),
                       selectedDate: selected,
                       focusedDate: calendarFocus,
-                      paging: const CalendarPagingConfig(axis: Axis.horizontal),
+                      paging: const CalendarPagingConfig(
+                        axis: Axis.horizontal,
+                      ),
                       firstDayOfWeek: CalendarWeekday.monday,
                       header: const CalendarHeaderConfig(
                         enableDatePicker: true,
