@@ -19,8 +19,15 @@ class CalendarScreen extends ConsumerStatefulWidget {
 }
 
 class _CalendarScreenState extends ConsumerState<CalendarScreen> {
+  // Tracks the visible month for the summaries below the calendar.
   DateTime _focused = DateTime.now();
   DateTime _selected = DateTime.now();
+
+  // Only change this when the app explicitly requests navigation. Updating
+  // focusedDate for every swipe can make the calendar replace its PageController
+  // while that same page view is still scrolling.
+  DateTime _calendarFocusRequest = DateTime.now();
+  int _calendarNavigationRevision = 0;
 
   static DateTime _key(DateTime d) => DateTime(d.year, d.month, d.day);
   static bool _sameDay(DateTime a, DateTime b) =>
@@ -280,9 +287,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       return DateTime(date.year, date.month, date.day);
     }
 
-    final focused = clampDate(_focused);
+    final visibleMonth = clampDate(_focused);
+    final calendarFocus = clampDate(_calendarFocusRequest);
     final selected = clampDate(_selected);
-    final monthKey = DateTime(focused.year, focused.month);
+    final monthKey = DateTime(visibleMonth.year, visibleMonth.month);
     final sessions =
         ref.watch(monthSessionsProvider(monthKey)).value ?? const <Session>[];
 
@@ -360,8 +368,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               switch (value) {
                 case 'today':
                   setState(() {
-                    _focused = clampDate(DateTime.now());
-                    _selected = clampDate(DateTime.now());
+                    final today = clampDate(DateTime.now());
+                    _focused = today;
+                    _selected = today;
+                    _calendarFocusRequest = today;
+                    // Recreate the pager for an explicit Today request, even
+                    // when today's date equals the original focus request.
+                    _calendarNavigationRevision++;
                   });
                 case 'export':
                   final messenger = ScaffoldMessenger.of(context);
@@ -440,8 +453,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   child: SizedBox(
                     height: 440,
                     child: CalendarCarousel<Duration>.month(
+                      key: ValueKey(_calendarNavigationRevision),
                       selectedDate: selected,
-                      focusedDate: focused,
+                      focusedDate: calendarFocus,
+                      paging: const CalendarPagingConfig(axis: Axis.horizontal),
                       firstDayOfWeek: CalendarWeekday.monday,
                       header: const CalendarHeaderConfig(
                         enableDatePicker: true,
@@ -526,12 +541,26 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                               ),
                         );
                       },
-                      onDateSelected: (date, _) => setState(() {
-                        _selected = clampDate(date);
-                        _focused = clampDate(date);
-                      }),
-                      onPageChanged: (anchor) =>
-                          setState(() => _focused = clampDate(anchor)),
+                      onDateSelected: (date, _) {
+                        final selectedDate = clampDate(date);
+                        setState(() {
+                          _selected = selectedDate;
+                          _focused = DateTime(
+                            selectedDate.year,
+                            selectedDate.month,
+                          );
+                        });
+                      },
+                      onPageChanged: (anchor) {
+                        // Keep the visible-month state separate from the
+                        // controlled focus request passed to the pager.
+                        final monthAnchor = DateTime(anchor.year, anchor.month);
+                        if (_focused.year == monthAnchor.year &&
+                            _focused.month == monthAnchor.month) {
+                          return;
+                        }
+                        setState(() => _focused = monthAnchor);
+                      },
                     ),
                   ),
                 ),
