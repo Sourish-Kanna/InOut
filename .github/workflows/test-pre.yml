@@ -1,4 +1,4 @@
-name: Build Test APK
+name: Build Test release APK
 
 on:
   workflow_dispatch:
@@ -44,7 +44,7 @@ jobs:
       - name: Rename APK
         run: |
           DIR=build/app/outputs/flutter-apk
-          SOURCE="$DIR/app-beta-debug.apk"
+          SOURCE="$DIR/app-beta-release.apk"
           DEST="$DIR/InOut-test-${{ github.run_number }}-arm64.apk"
 
           if [ ! -f "$SOURCE" ]; then
