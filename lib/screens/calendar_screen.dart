@@ -589,39 +589,15 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   padding: const EdgeInsets.all(16),
                   child: Column(
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.calendar_month_rounded,
-                                size: 14,
-                                color: scheme.onPrimaryContainer.withValues(
-                                  alpha: 0.7,
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                'Month',
-                                style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(
-                                      color: scheme.onPrimaryContainer
-                                          .withValues(alpha: 0.75),
-                                    ),
-                              ),
-                            ],
-                          ),
-                          Text(
-                            '${formatHm(monthTotal)} / ${formatHm(requiredMonthHours)}',
-                            style: Theme.of(context).textTheme.headlineSmall
-                                ?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  color: scheme.primary,
-                                  height: 1.1,
-                                ),
-                          ),
-                        ],
+                      Text(
+                        '${formatHm(monthTotal)} / ${formatHm(requiredMonthHours)}',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.headlineSmall
+                            ?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: scheme.primary,
+                              height: 1.1,
+                            ),
                       ),
                       const SizedBox(height: 8),
                       Row(
