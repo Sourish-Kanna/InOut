@@ -238,16 +238,6 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                             ],
                           ),
                         ),
-                        if (!isCurrentMonth)
-                          IconButton.filledTonal(
-                            icon: const Icon(Icons.today),
-                            tooltip: 'Current month',
-                            onPressed: () {
-                              setState(() {
-                                _selectedMonth = currentMonthKey;
-                              });
-                            },
-                          ),
                         IconButton.filledTonal(
                           icon: const Icon(Icons.chevron_right),
                           tooltip: 'Next month',
@@ -573,22 +563,43 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                                   const SizedBox(width: 12),
                                   SizedBox(
                                     width: 120,
-                                    child: Text(
-                                      worked > Duration.zero
-                                          ? '${formatHm(worked)}${out != null && out > Duration.zero ? ' (out ${_hm(out)})' : ''}'
-                                          : (isWeekend ? 'Rest' : '-'),
-                                      textAlign: TextAlign.end,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(
-                                            fontWeight: worked > Duration.zero
-                                                ? FontWeight.bold
-                                                : FontWeight.normal,
-                                            color: worked > Duration.zero
-                                                ? scheme.onSurface
-                                                : scheme.onSurfaceVariant,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          worked > Duration.zero
+                                              ? formatHm(worked)
+                                              : (isWeekend ? 'Rest' : '-'),
+                                          textAlign: TextAlign.end,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall
+                                              ?.copyWith(
+                                                fontWeight: worked > Duration.zero
+                                                    ? FontWeight.bold
+                                                    : FontWeight.normal,
+                                                color: worked > Duration.zero
+                                                    ? scheme.onSurface
+                                                    : scheme.onSurfaceVariant,
+                                              ),
+                                        ),
+                                        if (out != null &&
+                                            out > Duration.zero) ...[
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            'Out ${_hm(out)}',
+                                            textAlign: TextAlign.end,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .labelSmall
+                                                ?.copyWith(
+                                                  color: scheme.onSurfaceVariant,
+                                                ),
                                           ),
+                                        ],
+                                      ],
                                     ),
                                   ),
                                 ],
