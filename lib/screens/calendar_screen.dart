@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:flutter_calendar_carousel/flutter_calendar_carousel.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -19,8 +20,22 @@ class CalendarScreen extends ConsumerStatefulWidget {
 }
 
 class _CalendarScreenState extends ConsumerState<CalendarScreen> {
-  DateTime _focused = DateTime.now();
+  final ValueNotifier<DateTime> _visibleMonth = ValueNotifier(
+    DateTime(DateTime.now().year, DateTime.now().month),
+  );
   DateTime _selected = DateTime.now();
+
+  // Only change this when the app explicitly requests navigation. Updating
+  // focusedDate for every swipe can make the calendar replace its PageController
+  // while that same page view is still scrolling.
+  DateTime _calendarFocusRequest = DateTime.now();
+  int _calendarNavigationRevision = 0;
+
+  @override
+  void dispose() {
+    _visibleMonth.dispose();
+    super.dispose();
+  }
 
   static DateTime _key(DateTime d) => DateTime(d.year, d.month, d.day);
   static bool _sameDay(DateTime a, DateTime b) =>
@@ -28,12 +43,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
   Future<void> _editTargets(BuildContext context, WidgetRef ref) async {
     final settings = await ref.read(databaseProvider).getAppSettings();
-    final target = settings == null
-        ? dailyTarget
-        : Duration(minutes: settings.dailyTargetMinutes);
-    final threshold = settings == null
-        ? partialThreshold
-        : Duration(minutes: settings.partialThresholdMinutes);
+    final (target, threshold) = targetSettingsFor(settings);
     final targetHours = TextEditingController(text: target.inHours.toString());
     final targetMinutes = TextEditingController(
       text: target.inMinutes.remainder(60).toString(),
@@ -45,99 +55,99 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       text: threshold.inMinutes.remainder(60).toString(),
     );
 
-    if (!context.mounted) return;
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Edit targets'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('Daily target'),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: targetHours,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Hours'),
+    try {
+      if (!context.mounted) return;
+      final result = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Edit targets'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Daily target'),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: targetHours,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'Hours'),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextField(
-                    controller: targetMinutes,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Minutes'),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextField(
+                      controller: targetMinutes,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'Minutes'),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
+              const SizedBox(height: 16),
+              const Text('Partial threshold'),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: thresholdHours,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'Hours'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextField(
+                      controller: thresholdMinutes,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'Minutes'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
             ),
-            const SizedBox(height: 16),
-            const Text('Partial threshold'),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: thresholdHours,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Hours'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextField(
-                    controller: thresholdMinutes,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Minutes'),
-                  ),
-                ),
-              ],
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Save'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    if (result != true) return;
-
-    final targetH = int.tryParse(targetHours.text) ?? -1;
-    final targetM = int.tryParse(targetMinutes.text) ?? -1;
-    final thresholdH = int.tryParse(thresholdHours.text) ?? -1;
-    final thresholdM = int.tryParse(thresholdMinutes.text) ?? -1;
-    final nextTarget = Duration(hours: targetH, minutes: targetM);
-    final nextThreshold = Duration(hours: thresholdH, minutes: thresholdM);
-    if (targetH < 0 ||
-        targetM < 0 ||
-        targetM > 59 ||
-        thresholdH < 0 ||
-        thresholdM < 0 ||
-        thresholdM > 59 ||
-        nextTarget <= Duration.zero ||
-        nextThreshold <= Duration.zero ||
-        nextThreshold >= nextTarget) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Enter positive times and keep partial below the daily target.',
-          ),
-        ),
       );
-      return;
-    }
-    try {
+      if (result != true) return;
+
+      final targetH = int.tryParse(targetHours.text) ?? -1;
+      final targetM = int.tryParse(targetMinutes.text) ?? -1;
+      final thresholdH = int.tryParse(thresholdHours.text) ?? -1;
+      final thresholdM = int.tryParse(thresholdMinutes.text) ?? -1;
+      final nextTarget = Duration(hours: targetH, minutes: targetM);
+      final nextThreshold = Duration(hours: thresholdH, minutes: thresholdM);
+      if (targetH < 0 ||
+          targetM < 0 ||
+          targetM > 59 ||
+          thresholdH < 0 ||
+          thresholdM < 0 ||
+          thresholdM > 59 ||
+          nextTarget <= Duration.zero ||
+          nextThreshold <= Duration.zero ||
+          nextThreshold >= nextTarget) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Enter positive times and keep partial below the daily target.',
+            ),
+          ),
+        );
+        return;
+      }
       await ref
           .read(databaseProvider)
           .setAppSettings(
@@ -148,6 +158,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      targetHours.dispose();
+      targetMinutes.dispose();
+      thresholdHours.dispose();
+      thresholdMinutes.dispose();
     }
   }
 
@@ -155,52 +170,59 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     BuildContext context,
     WidgetRef ref,
     DateTime month,
-    int currentDays,
   ) async {
+    final currentDays = await ref
+        .read(databaseProvider)
+        .getWorkingDays(month.year, month.month);
     final controller = TextEditingController(text: currentDays.toString());
     final db = ref.read(databaseProvider);
-    final res = await showDialog<int>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          'Working Days for ${DateFormat('MMMM yyyy').format(month)}',
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Default is 22 working days per month. Adjust this if the month has holidays or custom workdays.',
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: controller,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Working Days',
-                border: OutlineInputBorder(),
+    try {
+      if (!context.mounted) return;
+      final res = await showDialog<int>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(
+            'Working Days for ${DateFormat('MMMM yyyy').format(month)}',
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Default is 22 working days per month. Adjust this if the month has holidays or custom workdays.',
               ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: controller,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Working Days',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final val = int.tryParse(controller.text);
+                if (val != null && val > 0 && val <= 31) {
+                  Navigator.pop(ctx, val);
+                }
+              },
+              child: const Text('Save'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final val = int.tryParse(controller.text);
-              if (val != null && val > 0 && val <= 31) {
-                Navigator.pop(ctx, val);
-              }
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    if (res != null) {
-      await db.setWorkingDays(month.year, month.month, res);
+      );
+      if (res != null) {
+        await db.setWorkingDays(month.year, month.month, res);
+      }
+    } finally {
+      controller.dispose();
     }
   }
 
@@ -269,41 +291,49 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   Widget build(BuildContext context) {
     ref.watch(tickerProvider); // keeps open-session hours live
     final now = DateTime.now();
-    final firstSession = ref.watch(firstSessionDateProvider).value;
-    final firstDate = firstSession == null
-        ? DateTime(now.year, now.month)
-        : DateTime(firstSession.year, firstSession.month, firstSession.day);
-    final lastDate = DateTime(now.year, now.month + 1, 0);
+    final firstSessionState = ref.watch(firstSessionDateProvider);
+    final allSessionsState = ref.watch(allSessionsProvider);
+    final hasCalendarData =
+        firstSessionState.hasValue && allSessionsState.hasValue;
+    final firstSession = firstSessionState.hasValue
+        ? firstSessionState.value
+        : null;
+    final firstDate = firstSessionState.hasValue
+        ? firstSession == null
+              ? DateTime(now.year, now.month)
+              : DateTime(
+                  firstSession.year,
+                  firstSession.month,
+                  firstSession.day,
+                )
+        : null;
+    final lastDate = firstSessionState.hasValue
+        ? DateTime(now.year, now.month + 1, 0)
+        : null;
     DateTime clampDate(DateTime date) {
-      if (date.isBefore(firstDate)) return firstDate;
-      if (date.isAfter(lastDate)) return lastDate;
-      return DateTime(date.year, date.month, date.day);
+      final normalized = DateTime(date.year, date.month, date.day);
+      final minimumDate = firstDate;
+      final maximumDate = lastDate;
+      if (minimumDate == null || maximumDate == null) return normalized;
+      if (normalized.isBefore(minimumDate)) return minimumDate;
+      if (normalized.isAfter(maximumDate)) return maximumDate;
+      return normalized;
     }
 
-    final focused = clampDate(_focused);
+    final calendarFocus = clampDate(_calendarFocusRequest);
     final selected = clampDate(_selected);
-    final monthKey = DateTime(focused.year, focused.month);
-    final sessions =
-        ref.watch(monthSessionsProvider(monthKey)).value ?? const <Session>[];
-
-    final workingDays =
-        ref.watch(monthWorkingDaysProvider(monthKey)).value ?? 22;
-    final targetSettings =
-        ref.watch(targetSettingsProvider).value ??
-        (dailyTarget, partialThreshold);
+    final sessions = allSessionsState.value ?? const <Session>[];
+    final targetSettings = targetSettingsOrDefault(
+      ref.watch(targetSettingsProvider).value,
+    );
     final effectiveTarget = targetSettings.$1;
     final effectiveThreshold = targetSettings.$2;
-    final requiredMonthHours = effectiveTarget * workingDays;
 
     final totals = dailyTotals(sessions, now);
     final openDays = {
       for (final s in sessions)
         if (s.clockOut == null) _key(s.clockIn),
     };
-    final monthTotal = totalFor(excludeTodayStats(sessions, now), now);
-    final monthLeft = requiredMonthHours > monthTotal
-        ? requiredMonthHours - monthTotal
-        : Duration.zero;
 
     final daySessions = sessions
         .where((s) => _sameDay(s.clockIn, selected))
@@ -322,7 +352,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         day: k,
         total: totals[k] ?? Duration.zero,
         now: now,
-        inProgress: openDays.contains(k),
+        inProgress: openDays.contains(k) && _sameDay(k, now),
         target: effectiveTarget,
         threshold: effectiveThreshold,
       );
@@ -360,8 +390,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               switch (value) {
                 case 'today':
                   setState(() {
-                    _focused = clampDate(DateTime.now());
-                    _selected = clampDate(DateTime.now());
+                    final today = clampDate(DateTime.now());
+                    _visibleMonth.value = DateTime(today.year, today.month);
+                    _selected = today;
+                    _calendarFocusRequest = today;
+                    // Recreate the pager for an explicit Today request, even
+                    // when today's date equals the original focus request.
+                    _calendarNavigationRevision++;
                   });
                 case 'export':
                   final messenger = ScaffoldMessenger.of(context);
@@ -384,7 +419,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 case 'targets':
                   await _editTargets(context, ref);
                 case 'working':
-                  await _editWorkingDays(context, ref, monthKey, workingDays);
+                  final month = _visibleMonth.value;
+                  await _editWorkingDays(
+                    context,
+                    ref,
+                    DateTime(month.year, month.month),
+                  );
               }
             },
             itemBuilder: (context) => const [
@@ -439,100 +479,134 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   padding: const EdgeInsets.all(8),
                   child: SizedBox(
                     height: 440,
-                    child: CalendarCarousel<Duration>.month(
-                      selectedDate: selected,
-                      focusedDate: focused,
-                      firstDayOfWeek: CalendarWeekday.monday,
-                      header: const CalendarHeaderConfig(
-                        enableDatePicker: true,
-                      ),
-                      layout: const CalendarLayoutConfig(
-                        showOutsideDays: false,
-                        dayAspectRatio: 0.8, // taller cells: number + hours
-                        dayPadding: 2,
-                      ),
-                      theme: CalendarCarouselThemeData(
-                        day: CalendarDayStyle(
-                          shape: cellShape,
-                          alignment: const Alignment(0, -0.35),
-                        ),
-                        weekend: CalendarDayStyle(
-                          shape: cellShape,
-                          alignment: const Alignment(0, -0.35),
-                          backgroundColor: dark
-                              ? scheme.tertiaryContainer.withValues(alpha: 0.25)
-                              : scheme.tertiaryContainer.withValues(
-                                  alpha: 0.35,
-                                ),
-                          textStyle: TextStyle(
-                            color: dark
-                                ? scheme.onTertiaryContainer
-                                : scheme.tertiary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        today: CalendarDayStyle(
-                          shape: cellShape,
-                          backgroundColor: fillFor(now),
-                          textStyle: TextStyle(
-                            color: textFor(now),
-                            fontWeight: FontWeight.w600,
-                          ),
-                          border: BorderSide(color: scheme.outline, width: 1.5),
-                        ),
-                        selected: CalendarDayStyle(
-                          shape: cellShape,
-                          backgroundColor: fillFor(selected),
-                          textStyle: TextStyle(
-                            color: textFor(selected),
-                            fontWeight: FontWeight.w600,
-                          ),
-                          border: BorderSide(color: scheme.primary, width: 2.5),
-                        ),
-                      ),
-                      // hours per day, passed to the calendar as the day's "event"
-                      eventsForDate: (date) {
-                        final t = totals[_key(date)];
-                        return (t == null || t == Duration.zero)
-                            ? const <Duration>[]
-                            : <Duration>[t];
-                      },
-                      markerBuilder: (context, day) => Align(
-                        alignment: Alignment.bottomCenter,
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Text(
-                            formatHm(day.events.first),
-                            style: TextStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w600,
-                              color: day.style.textStyle?.color,
+                    child: hasCalendarData
+                        ? CalendarCarousel<Duration>.month(
+                            key: ValueKey(_calendarNavigationRevision),
+                            selectedDate: selected,
+                            focusedDate: calendarFocus,
+                            firstDate: firstDate!,
+                            lastDate: lastDate!,
+                            paging: const CalendarPagingConfig(
+                              axis: Axis.horizontal,
                             ),
-                          ),
-                        ),
-                      ),
-                      // status color per day
-                      dayStyleResolver: (context, day) {
-                        if (day.date.isBefore(firstDate)) return null;
-                        final dayStatusValue = statusOf(day.date);
-                        final c = _palette(dayStatusValue, status);
-                        if (c == null) return null;
-                        return CalendarDayStyle(
-                          backgroundColor: c.$1,
-                          textStyle: (day.style.textStyle ?? const TextStyle())
-                              .copyWith(
-                                color: c.$2,
-                                fontWeight: FontWeight.w600,
+                            firstDayOfWeek: CalendarWeekday.monday,
+                            header: const CalendarHeaderConfig(
+                              enableDatePicker: false,
+                            ),
+                            layout: const CalendarLayoutConfig(
+                              fixedSixWeeks: true,
+                              showOutsideDays: false,
+                              dayAspectRatio: 0.8,
+                              dayPadding: 2,
+                            ),
+                            theme: CalendarCarouselThemeData(
+                              day: CalendarDayStyle(
+                                shape: cellShape,
+                                alignment: const Alignment(0, -0.35),
                               ),
-                        );
-                      },
-                      onDateSelected: (date, _) => setState(() {
-                        _selected = clampDate(date);
-                        _focused = clampDate(date);
-                      }),
-                      onPageChanged: (anchor) =>
-                          setState(() => _focused = clampDate(anchor)),
-                    ),
+                              weekend: CalendarDayStyle(
+                                shape: cellShape,
+                                alignment: const Alignment(0, -0.35),
+                                backgroundColor: dark
+                                    ? scheme.tertiaryContainer.withValues(
+                                        alpha: 0.25,
+                                      )
+                                    : scheme.tertiaryContainer.withValues(
+                                        alpha: 0.35,
+                                      ),
+                                textStyle: TextStyle(
+                                  color: dark
+                                      ? scheme.onTertiaryContainer
+                                      : scheme.tertiary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              today: CalendarDayStyle(
+                                shape: cellShape,
+                                backgroundColor: fillFor(now),
+                                textStyle: TextStyle(
+                                  color: textFor(now),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                border: BorderSide(
+                                  color: scheme.outline,
+                                  width: 1.5,
+                                ),
+                              ),
+                              selected: CalendarDayStyle(
+                                shape: cellShape,
+                                backgroundColor: fillFor(selected),
+                                textStyle: TextStyle(
+                                  color: textFor(selected),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                border: BorderSide(
+                                  color: scheme.primary,
+                                  width: 2.5,
+                                ),
+                              ),
+                            ),
+                            eventsForDate: (date) {
+                              final t = totals[_key(date)];
+                              return (t == null || t == Duration.zero)
+                                  ? const <Duration>[]
+                                  : <Duration>[t];
+                            },
+                            markerBuilder: (context, day) => Align(
+                              alignment: Alignment.bottomCenter,
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 4),
+                                child: Text(
+                                  formatHm(day.events.first),
+                                  style: TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w600,
+                                    color: day.style.textStyle?.color,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            dayStyleResolver: (context, day) {
+                              if (day.date.isBefore(firstDate)) return null;
+                              final dayStatusValue = statusOf(day.date);
+                              final c = _palette(dayStatusValue, status);
+                              if (c == null) return null;
+                              return CalendarDayStyle(
+                                backgroundColor: c.$1,
+                                textStyle:
+                                    (day.style.textStyle ?? const TextStyle())
+                                        .copyWith(
+                                          color: c.$2,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                              );
+                            },
+                            onDateSelected: (date, _) {
+                              final selectedDate = clampDate(date);
+                              final month = DateTime(
+                                selectedDate.year,
+                                selectedDate.month,
+                              );
+                              if (_visibleMonth.value.year != month.year ||
+                                  _visibleMonth.value.month != month.month) {
+                                _visibleMonth.value = month;
+                              }
+                              setState(() => _selected = selectedDate);
+                            },
+                            onPageChanged: (anchor) {
+                              final monthAnchor = DateTime(
+                                anchor.year,
+                                anchor.month,
+                              );
+                              if (_visibleMonth.value.year !=
+                                      monthAnchor.year ||
+                                  _visibleMonth.value.month !=
+                                      monthAnchor.month) {
+                                _visibleMonth.value = monthAnchor;
+                              }
+                            },
+                          )
+                        : const Center(child: CircularProgressIndicator()),
                   ),
                 ),
               ),
@@ -545,114 +619,25 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 effectiveThreshold,
               ),
               const SizedBox(height: 12),
-              Card(
-                elevation: 0,
-                color: scheme.primaryContainer.withValues(alpha: 0.5),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                  side: BorderSide(
-                    color: scheme.primary.withValues(alpha: 0.3),
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.calendar_month_rounded,
-                                color: scheme.primary,
-                              ),
-                              const SizedBox(width: 12),
-                              Text(
-                                'Month Progress',
-                                style: Theme.of(context).textTheme.titleMedium
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                      color: scheme.onPrimaryContainer,
-                                    ),
-                              ),
-                            ],
-                          ),
-                          Text(
-                            '${formatHm(monthTotal)} / ${formatHm(requiredMonthHours)}',
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  color: scheme.primary,
-                                ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.event_available,
-                                size: 14,
-                                color: scheme.primary,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                '$workingDays working days',
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(
-                                      color: scheme.primary,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                              ),
-                            ],
-                          ),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (monthLeft == Duration.zero)
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 4),
-                                  child: Icon(
-                                    Icons.check_circle,
-                                    size: 16,
-                                    color: status.met,
-                                  ),
-                                ),
-                              Text(
-                                monthLeft > Duration.zero
-                                    ? '${formatHm(monthLeft)} left'
-                                    : 'Target met',
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                      color: monthLeft > Duration.zero
-                                          ? scheme.secondary
-                                          : status.metText,
-                                    ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
+              _MonthProgress(
+                visibleMonth: _visibleMonth,
+                sessions: sessions,
+                now: now,
+                dailyTarget: effectiveTarget,
               ),
               const SizedBox(height: 16),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      DateFormat('EEEE, d MMM yyyy').format(selected),
-                      style: Theme.of(context).textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.bold),
+                    Expanded(
+                      child: Text(
+                        DateFormat('EEEE, d MMM yyyy').format(selected),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
                     ),
                   ],
                 ),
@@ -770,6 +755,126 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _MonthProgress extends StatelessWidget {
+  const _MonthProgress({
+    required this.visibleMonth,
+    required this.sessions,
+    required this.now,
+    required this.dailyTarget,
+  });
+
+  final ValueListenable<DateTime> visibleMonth;
+  final List<Session> sessions;
+  final DateTime now;
+  final Duration dailyTarget;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<DateTime>(
+      valueListenable: visibleMonth,
+      builder: (context, month, _) => Consumer(
+        builder: (context, ref, _) {
+          final monthKey = DateTime(month.year, month.month);
+          final monthSessions = sessions
+              .where(
+                (session) =>
+                    session.clockIn.year == month.year &&
+                    session.clockIn.month == month.month,
+              )
+              .toList(growable: false);
+          final workingDays =
+              ref.watch(monthWorkingDaysProvider(monthKey)).value ?? 22;
+          final monthTotal = completedTotal(monthSessions, now);
+          final requiredMonthHours = dailyTarget * workingDays;
+          final monthLeft = requiredMonthHours > monthTotal
+              ? requiredMonthHours - monthTotal
+              : Duration.zero;
+          final scheme = Theme.of(context).colorScheme;
+          final status = Theme.of(context).extension<StatusColors>()!;
+
+          return Card(
+            elevation: 0,
+            color: scheme.primaryContainer.withValues(alpha: 0.5),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: BorderSide(color: scheme.primary.withValues(alpha: 0.3)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  Text(
+                    '${formatHm(monthTotal)} / ${formatHm(requiredMonthHours)}',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: scheme.primary,
+                      height: 1.1,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.event_available,
+                            size: 14,
+                            color: scheme.primary,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '$workingDays working days',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: scheme.primary,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                          ),
+                        ],
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (monthLeft == Duration.zero)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 4),
+                              child: Icon(
+                                Icons.check_circle,
+                                size: 16,
+                                color: status.met,
+                              ),
+                            ),
+                          Text(
+                            monthLeft > Duration.zero
+                                ? '${formatHm(monthLeft)} left'
+                                : 'Target met',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: monthLeft > Duration.zero
+                                      ? scheme.secondary
+                                      : status.metText,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }

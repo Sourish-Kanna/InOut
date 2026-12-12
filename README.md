@@ -12,7 +12,13 @@ InOut is a local-first Flutter app for tracking how long you spend in the office
 
 It is built for one person: tracking my own office hours. **Android is the supported platform (portrait only).** iOS project files exist, but the app has not been built or run on iOS yet.
 
-<!-- Screenshots: add home.png and calendar.png (light and dark) here -->
+## Screenshots
+
+<p align="center">
+  <img src="doc/images/home.png" alt="InOut Home screen" width="30%">
+  <img src="doc/images/calendar.png" alt="InOut Calendar screen" width="30%">
+  <img src="doc/images/stats.png" alt="InOut Stats screen" width="30%">
+</p>
 
 ---
 
@@ -36,11 +42,11 @@ Design constraints:
 
 - One-tap **Clock In / Clock Out** with the current device time
 - **Multiple sessions per day** (lunch breaks, stepping out)
-- **Live daily total** with a progress ring toward a fixed daily target (8 hours)
+- **Live daily total** with a progress ring toward an editable daily target (default 8 hours)
 - **First in, last out and the span between them** for any day
 - **Calendar view** (Monday-first) with hours per day and theme-aware color coding
 - **Monthly total** that follows the visible month
-- **Stats tab: week and month totals, weekly average, daily average, out time**
+- **Stats tab: month and week selectors (up to 6 months / 6 weeks), weekly average, daily average, out time**
 - **Out time between sessions**
 - **Morning and evening reminders (Mon-Fri)** (reminder times are constants in `lib/utils/reminders.dart` and use IST / Asia/Kolkata)
 - **Portrait only** orientation lock
@@ -61,13 +67,13 @@ Design constraints:
 
 | Color | Meaning |
 | --- | --- |
-| 🟩 Green | 8h or more |
-| 🟨 Amber | 5h to under 8h |
-| 🟥 Red | Under 5h |
+| 🟩 Green | At or above the target (default 8h) |
+| 🟨 Amber | At or above the partial threshold (default 5h), but under the target |
+| 🟥 Red | Under the partial threshold |
 | 🩷 Pale red | Past weekday with no hours |
 | 🟦 Blue | Clocked in right now |
 
-Today is colored by the hours logged so far, and turns blue only while a session is running. The target and thresholds are constants in `lib/utils/time_utils.dart`.
+Today is colored by the hours logged so far, and turns blue only while a session is running. The target and partial threshold are editable in **Calendar > Edit targets**. Calendar navigation is Monday-first, limited to the first recorded day and the current month.
 
 ### First in / last out
 
@@ -87,7 +93,7 @@ Punching, adding and editing all go through the same checks inside a single tran
 
 ### 3. Derived data is never stored
 
-Daily totals, month totals, first-in/last-out and calendar colors are computed from the sessions. One Drift `watch()` query per month feeds the calendar cells, the month total and the day list through Riverpod stream providers, so they cannot disagree.
+Daily totals, month totals, first-in/last-out and calendar colors are computed from the sessions. One ordered Drift stream of all sessions feeds calendar pages and the selected-day list, so swiping between months does not wait for a new query. Calendar and Stats use the same completed-month total, excluding today.
 
 ### 4. Honest handling of forgotten clock-outs
 
@@ -136,7 +142,7 @@ lib/
 ├── data/
 │   └── app_database.dart      # Drift table, queries, validation rules
 ├── providers/
-│   └── providers.dart         # Riverpod stream providers (open session, today, month)
+│   └── providers.dart         # Riverpod stream providers (open session, all sessions, periods)
 ├── screens/
 │   ├── app_shell.dart         # Bottom navigation
 │   ├── home_screen.dart       # Clock button, progress ring, today's sessions, test notification FAB
@@ -152,8 +158,15 @@ lib/
     └── app_logger.dart        # Error logger
 
 test/
+├── data/
+│   ├── app_database_test.dart # Database behavior
+│   └── app_database_migration_test.dart # v2-to-v3 migration
+├── screens/
+│   └── calendar_screen_test.dart # Calendar colors and responsive layout
+├── theme/
+│   └── status_colors_test.dart # Light/dark contrast checks
 └── utils/
-    └── time_utils_test.dart   # Unit tests covering time and session rules
+    └── time_utils_test.dart   # Unit tests covering totals, weeks, and session rules
 ```
 
 ### CSV export
@@ -203,6 +216,10 @@ dart run flutter_launcher_icons
 dart run launcher_name:main
 ```
 
+### Tests
+
+Run `flutter test` to verify time and session calculations, database migrations, and the Calendar's responsive layout and month data.
+
 ---
 
 ## 🎛 Product Flavors
@@ -250,7 +267,7 @@ flutter build apk --flavor beta
   - No night shifts: a session cannot cross midnight
   - Device time is trusted, so changing the phone clock changes the data
   - CSV export only: there is no in-app import or restore
-  - Tests cover the time and session rules, not the UI
+  - Tests cover time/session rules, database migration, and Calendar layout/data
 
 ---
 

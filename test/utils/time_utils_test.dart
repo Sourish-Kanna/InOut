@@ -172,9 +172,17 @@ void main() {
   });
 
   group('daySummary and weeklyAverage', () {
-    test('weekStartOf returns Monday for Monday and Sunday', () {
-      expect(weekStartOf(DateTime(2026, 12, 7, 15)), DateTime(2026, 12, 7));
-      expect(weekStartOf(DateTime(2026, 12, 13, 15)), DateTime(2026, 12, 7));
+    test('weekStartOf returns Monday for every day of the week', () {
+      for (
+        var weekday = DateTime.monday;
+        weekday <= DateTime.sunday;
+        weekday++
+      ) {
+        expect(
+          weekStartOf(DateTime(2026, 12, 7 + weekday - 1, 15)),
+          DateTime(2026, 12, 7),
+        );
+      }
     });
 
     test('excludeTodayStats removes only sessions clocked in today', () {
@@ -192,6 +200,29 @@ void main() {
 
       expect(filtered, hasLength(1));
       expect(filtered.single.id, 1);
+    });
+
+    test('completedTotal excludes today and agrees with periodStats', () {
+      final now = DateTime(2026, 12, 7, 15);
+      final sessions = [
+        Session(
+          id: 1,
+          clockIn: DateTime(2026, 12, 6, 9),
+          clockOut: DateTime(2026, 12, 6, 13),
+        ),
+        Session(
+          id: 2,
+          clockIn: DateTime(2026, 12, 7, 9),
+          clockOut: DateTime(2026, 12, 7, 17),
+        ),
+      ];
+      final completedSessions = excludeTodayStats(sessions, now);
+
+      expect(completedTotal(sessions, now), const Duration(hours: 4));
+      expect(
+        completedTotal(sessions, now),
+        periodStats(completedSessions, now).worked,
+      );
     });
 
     test('calculates the first-in, last-out, span, and break time', () {

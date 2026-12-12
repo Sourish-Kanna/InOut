@@ -4,6 +4,18 @@ import '../data/app_database.dart';
 
 const dailyTarget = Duration(hours: 8);
 const partialThreshold = Duration(hours: 5); // amber starts here
+typedef TargetSettings = (Duration, Duration);
+const TargetSettings defaultTargetSettings = (dailyTarget, partialThreshold);
+
+TargetSettings targetSettingsFor(AppSetting? setting) => setting == null
+    ? defaultTargetSettings
+    : (
+        Duration(minutes: setting.dailyTargetMinutes),
+        Duration(minutes: setting.partialThresholdMinutes),
+      );
+
+TargetSettings targetSettingsOrDefault(TargetSettings? settings) =>
+    settings ?? defaultTargetSettings;
 
 enum DayStatus { none, met, partial, short, missed, inProgress }
 
@@ -76,6 +88,9 @@ List<Session> excludeTodayStats(List<Session> sessions, DateTime now) {
       .where((session) => !_isSameDay(session.clockIn, now))
       .toList(growable: false);
 }
+
+Duration completedTotal(List<Session> sessions, DateTime now) =>
+    totalFor(excludeTodayStats(sessions, now), now);
 
 class DaySummary {
   const DaySummary({

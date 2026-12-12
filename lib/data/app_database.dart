@@ -87,6 +87,10 @@ class AppDatabase extends _$AppDatabase {
         .watch();
   }
 
+  /// All sessions, ordered by clock-in.
+  Stream<List<Session>> watchAllSessions() =>
+      (select(sessions)..orderBy([(s) => OrderingTerm.asc(s.clockIn)])).watch();
+
   /// Earliest clock-in, or null when there are no sessions.
   Stream<DateTime?> watchFirstClockIn() {
     return (select(sessions)
