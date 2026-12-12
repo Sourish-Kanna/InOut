@@ -32,6 +32,10 @@ jobs:
           cache: true
           flutter-version-file: pubspec.yaml
 
+      - name: Install dependencies
+        run:
+          flutter pub get
+
       - name: 🔐 Decode keystore
         run: |
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > android/app/upload-keystore.jks
@@ -43,13 +47,24 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
-          flutter build apk --flavor "$FLAVOR" --split-per-abi --target-platform android-arm64 --release \
+          flutter build apk --no-pub --flavor "$FLAVOR" --split-per-abi --target-platform android-arm64 --release \
             --build-name "${TAG#v}" --build-number "${{ github.run_number }}"
 
       - name: ✏️ Rename APK
         run: |
           DIR=build/app/outputs/flutter-apk
-          mv "$DIR/app-arm64-v8a-${FLAVOR}-release.apk" "$DIR/InOut-${TAG}-arm64.apk"
+          SOURCE="$DIR/app-arm64-v8a-${FLAVOR}-release.apk"
+          DEST="$DIR/InOut-${TAG}-arm64.apk"
+          
+          if [ ! -f "$SOURCE" ]; then
+            echo "::error::APK not found: $SOURCE"
+            echo "Available APK files:"
+            find "$DIR" -maxdepth 1 -type f -name "*.apk" -print
+            exit 1
+          fi
+
+          mv "$SOURCE" "$DEST"
+          ls -lh "$DEST"  
 
       - name: 🚀 Upload to GitHub Release
         uses: softprops/action-gh-release@v3
