@@ -36,8 +36,6 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     final now = DateTime.now();
     final currentMonthKey = DateTime(now.year, now.month);
     final currentWeekKey = weekStartOf(now);
-    final isCurrentMonth =
-        _selectedMonth.year == now.year && _selectedMonth.month == now.month;
     final isCurrentWeek =
         _selectedWeek.year == currentWeekKey.year &&
         _selectedWeek.month == currentWeekKey.month &&
@@ -76,6 +74,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
         ref.watch(monthSessionsProvider(_selectedMonth)).value ??
         const <Session>[];
     final monthWithoutToday = excludeTodayStats(selectedMonthSessions, now);
+    final monthWorkedTotal = completedTotal(selectedMonthSessions, now);
 
     final workingDays =
         ref.watch(monthWorkingDaysProvider(_selectedMonth)).value ?? 22;
@@ -98,9 +97,9 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final status = Theme.of(context).extension<StatusColors>()!;
-    final targetSettings =
-        ref.watch(targetSettingsProvider).value ??
-        (dailyTarget, partialThreshold);
+    final targetSettings = targetSettingsOrDefault(
+      ref.watch(targetSettingsProvider).value,
+    );
     final effectiveTarget = targetSettings.$1;
     final effectiveThreshold = targetSettings.$2;
 
@@ -290,7 +289,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                             iconColor: scheme.primary,
                             badgeColor: scheme.primaryContainer,
                             label: 'Total Worked',
-                            value: formatHm(monthStats.worked),
+                            value: formatHm(monthWorkedTotal),
                             subtitle: '${monthStats.workedDays} active days',
                           ),
                         ),
@@ -577,7 +576,8 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                                               .textTheme
                                               .bodySmall
                                               ?.copyWith(
-                                                fontWeight: worked > Duration.zero
+                                                fontWeight:
+                                                    worked > Duration.zero
                                                     ? FontWeight.bold
                                                     : FontWeight.normal,
                                                 color: worked > Duration.zero
@@ -595,7 +595,8 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                                                 .textTheme
                                                 .labelSmall
                                                 ?.copyWith(
-                                                  color: scheme.onSurfaceVariant,
+                                                  color:
+                                                      scheme.onSurfaceVariant,
                                                 ),
                                           ),
                                         ],

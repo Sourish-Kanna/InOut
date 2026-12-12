@@ -26,31 +26,47 @@ class StatusColors extends ThemeExtension<StatusColors> {
   final Color inProgress;
   final Color inProgressText;
 
-  static const light = StatusColors(
-    met: Color(0xFFA5D6A7),
-    metText: Color(0xFF1B5E20),
-    partial: Color(0xFFFFE082),
-    partialText: Color(0xFF663C00),
-    short: Color(0xFFEF9A9A),
-    shortText: Color(0xFFB71C1C),
-    missed: Color(0xFFFFEBEE),
-    missedText: Color(0xFFEF5350),
-    inProgress: Color(0xFF90CAF9),
-    inProgressText: Color(0xFF0D47A1),
-  );
+  factory StatusColors.fromScheme(ColorScheme scheme) {
+    Color containerFrom(Color seed) => ColorScheme.fromSeed(
+      seedColor: seed,
+      brightness: scheme.brightness,
+    ).primaryContainer;
+    Color fill(Color seed) => Color.lerp(seed, scheme.primary, 0.12)!;
 
-  static const dark = StatusColors(
-    met: Color(0xFF2E7D32),
-    metText: Color(0xFFE8F5E9),
-    partial: Color(0xFF8F6500),
-    partialText: Color(0xFFFFF8E1),
-    short: Color(0xFFC62828),
-    shortText: Color(0xFFFFEBEE),
-    missed: Color(0x66B71C1C),
-    missedText: Color(0xFFEF9A9A),
-    inProgress: Color(0xFF1565C0),
-    inProgressText: Color(0xFFE3F2FD),
-  );
+    Color textOn(Color background) {
+      if (_contrastRatio(background, scheme.onSurface) >= 4.5) {
+        return scheme.onSurface;
+      }
+      final blackContrast = _contrastRatio(background, Colors.black);
+      final whiteContrast = _contrastRatio(background, Colors.white);
+      return blackContrast >= whiteContrast ? Colors.black : Colors.white;
+    }
+
+    final missedTint = Color.alphaBlend(
+      containerFrom(
+        scheme.error,
+      ).withValues(alpha: scheme.brightness == Brightness.light ? 0.35 : 0.45),
+      scheme.surface,
+    );
+    final met = fill(containerFrom(Colors.green));
+    final partial = fill(containerFrom(Colors.amber));
+    final short = fill(containerFrom(scheme.error));
+    final missed = fill(missedTint);
+    final inProgress = fill(containerFrom(Colors.blue));
+
+    return StatusColors(
+      met: met,
+      metText: textOn(met),
+      partial: partial,
+      partialText: textOn(partial),
+      short: short,
+      shortText: textOn(short),
+      missed: missed,
+      missedText: textOn(missed),
+      inProgress: inProgress,
+      inProgressText: textOn(inProgress),
+    );
+  }
 
   @override
   StatusColors copyWith({
@@ -94,5 +110,17 @@ class StatusColors extends ThemeExtension<StatusColors> {
       inProgress: Color.lerp(inProgress, other.inProgress, t)!,
       inProgressText: Color.lerp(inProgressText, other.inProgressText, t)!,
     );
+  }
+
+  static double _contrastRatio(Color first, Color second) {
+    final firstLuminance = first.computeLuminance();
+    final secondLuminance = second.computeLuminance();
+    final lighter = firstLuminance > secondLuminance
+        ? firstLuminance
+        : secondLuminance;
+    final darker = firstLuminance > secondLuminance
+        ? secondLuminance
+        : firstLuminance;
+    return (lighter + 0.05) / (darker + 0.05);
   }
 }

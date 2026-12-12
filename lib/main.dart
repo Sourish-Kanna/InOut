@@ -31,46 +31,32 @@ class InOutApp extends StatelessWidget {
     onSecondary: Colors.black, // dark text stays readable on orange
   );
 
+  ThemeData _theme(Brightness brightness) {
+    final scheme = _scheme(brightness);
+    return ThemeData(
+      colorScheme: scheme,
+      useMaterial3: true,
+      extensions: [StatusColors.fromScheme(scheme)],
+      cardTheme: CardThemeData(
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        elevation: 0,
+        indicatorShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+      ),
+      appBarTheme: const AppBarTheme(centerTitle: false, elevation: 0),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'InOut',
-      theme: ThemeData(
-        colorScheme: _scheme(Brightness.light),
-        useMaterial3: true,
-        extensions: const [StatusColors.light],
-        cardTheme: CardThemeData(
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-        ),
-        navigationBarTheme: NavigationBarThemeData(
-          elevation: 0,
-          indicatorShape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-        ),
-        appBarTheme: const AppBarTheme(centerTitle: false, elevation: 0),
-      ),
-      darkTheme: ThemeData(
-        colorScheme: _scheme(Brightness.dark),
-        useMaterial3: true,
-        extensions: const [StatusColors.dark],
-        cardTheme: CardThemeData(
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-        ),
-        navigationBarTheme: NavigationBarThemeData(
-          elevation: 0,
-          indicatorShape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-        ),
-        appBarTheme: const AppBarTheme(centerTitle: false, elevation: 0),
-      ),
+      theme: _theme(Brightness.light),
+      darkTheme: _theme(Brightness.dark),
       themeMode: ThemeMode.system,
       home: const AppShell(),
     );

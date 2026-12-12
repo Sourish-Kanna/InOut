@@ -30,9 +30,9 @@ class HomeScreen extends ConsumerWidget {
     final staleOpen = open != null && open.clockIn.isBefore(todayStart);
     final scheme = Theme.of(context).colorScheme;
     final status = Theme.of(context).extension<StatusColors>()!;
-    final effectiveTargets =
-        ref.watch(targetSettingsProvider).value ??
-        (dailyTarget, partialThreshold);
+    final effectiveTargets = targetSettingsOrDefault(
+      ref.watch(targetSettingsProvider).value,
+    );
     final effectiveTarget = effectiveTargets.$1;
 
     final progress = (total.inMinutes / effectiveTarget.inMinutes)

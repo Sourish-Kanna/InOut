@@ -13,6 +13,10 @@ final openSessionProvider = StreamProvider<Session?>((ref) {
   return ref.watch(databaseProvider).watchOpenSession();
 });
 
+final allSessionsProvider = StreamProvider<List<Session>>((ref) {
+  return ref.watch(databaseProvider).watchAllSessions();
+});
+
 /// Today's date at local midnight. Re-evaluates on every ticker tick,
 /// but only notifies dependents when the date actually changes.
 final todayProvider = Provider<DateTime>((ref) {
@@ -48,15 +52,7 @@ final monthWorkingDaysProvider = StreamProvider.family<int, DateTime>((
 });
 
 final targetSettingsProvider = StreamProvider<(Duration, Duration)>((ref) {
-  return ref.watch(databaseProvider).watchAppSettings().map((setting) {
-    final target = setting == null
-        ? dailyTarget
-        : Duration(minutes: setting.dailyTargetMinutes);
-    final threshold = setting == null
-        ? partialThreshold
-        : Duration(minutes: setting.partialThresholdMinutes);
-    return (target, threshold);
-  });
+  return ref.watch(databaseProvider).watchAppSettings().map(targetSettingsFor);
 });
 
 /// Ticks every 30s so "live" hours refresh. Used on Home only.
