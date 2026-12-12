@@ -3,7 +3,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:csv/csv.dart';
-import 'package:file_picker/file_picker.dart';
+import 'package:file_saver/file_saver.dart';
 import 'package:intl/intl.dart';
 
 import '../data/app_database.dart';
@@ -11,7 +11,11 @@ import 'app_logger.dart';
 
 class ExportResult {
   const ExportResult({required this.savedPath, required this.displayPath});
+
+  /// Filesystem path or content URI returned by the file saver.
   final String savedPath;
+
+  /// Human-readable location of the exported file.
   final String displayPath;
 }
 
@@ -37,10 +41,12 @@ String _buildCsvContent({
       'Hours',
       'Status',
     ]);
+
     for (final s in sessions) {
       final DateTime clockIn = s.clockIn;
       final DateTime? out = s.clockOut;
       final mins = out?.difference(clockIn).inMinutes;
+
       rows.add([
         s.id,
         dateFmt.format(clockIn),
@@ -56,8 +62,10 @@ String _buildCsvContent({
 
   if (monthSettingsList.isNotEmpty) {
     if (rows.isNotEmpty) rows.add([]);
+
     rows.add(['--- MONTHLY WORKING DAYS OVERRIDES ---']);
     rows.add(['Year', 'Month', 'Working Days']);
+
     for (final ms in monthSettingsList) {
       rows.add([ms.year, ms.month, ms.workingDays]);
     }
@@ -66,13 +74,18 @@ String _buildCsvContent({
   return csv.encode(rows);
 }
 
-/// Returns null when there is nothing to export or when the user cancels the save dialog.
+/// Returns null when there is nothing to export.
+/// Throws on save failure.
 Future<ExportResult?> exportCsv(AppDatabase db) async {
   try {
     final sessions = await db.getAllSessions();
     final monthSettingsList = await db.getAllMonthSettings();
-    if (sessions.isEmpty && monthSettingsList.isEmpty) return null;
 
+    if (sessions.isEmpty && monthSettingsList.isEmpty) {
+      return null;
+    }
+
+    // Generate CSV away from the UI isolate.
     final csvContent = await Isolate.run(
       () => _buildCsvContent(
         sessions: sessions,
@@ -82,22 +95,30 @@ Future<ExportResult?> exportCsv(AppDatabase db) async {
 
     final stamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
     final fileName = 'inout_sessions_$stamp.csv';
-    final Uint8List bytes = Uint8List.fromList(utf8.encode(csvContent));
 
-    final Uri? savedUri = await FilePicker.saveFile(
-      dialogTitle: 'Save CSV Export',
-      fileName: fileName,
+    final bytes = Uint8List.fromList(utf8.encode(csvContent));
+
+    // Android: Save directly to Download/InOut using MediaStore.
+    final savedPath = await FileSaver.instance.saveToDownloads(
+      name: fileName.replaceAll('.csv', ''),
       bytes: bytes,
+      fileExtension: 'csv',
+      mimeType: MimeType.other,
+      customMimeType: 'text/csv',
+      subfolder: 'InOut',
     );
 
-    if (savedUri == null) {
-      AppLogger.info('CSV export cancelled by user.');
-      return null;
+    if (savedPath == null || savedPath.isEmpty) {
+      throw const FormatException(
+        'File saver did not return a saved location.',
+      );
     }
 
-    final String savedLocation = savedUri.toString();
-    AppLogger.info('CSV export saved to $savedLocation');
-    return ExportResult(savedPath: savedLocation, displayPath: savedLocation);
+    const displayPath = 'Downloads/InOut';
+
+    AppLogger.info('CSV export saved to $savedPath');
+
+    return ExportResult(savedPath: savedPath, displayPath: displayPath);
   } catch (e, st) {
     AppLogger.error('CSV export failed', error: e, stackTrace: st);
     rethrow;
