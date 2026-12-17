@@ -39,9 +39,8 @@ void main() {
             firstSessionDateProvider.overrideWith(
               (ref) => Stream<DateTime?>.value(pastDate),
             ),
-            monthWorkingDaysProvider.overrideWith(
-              (ref, month) => Stream.value(22),
-            ),
+            dayMarksProvider.overrideWith((ref) => Stream.value(const [])),
+            monthWorkingDaysProvider.overrideWith((ref, month) => 22),
             targetSettingsProvider.overrideWith(
               (ref) => Stream.value(defaultTargetSettings),
             ),

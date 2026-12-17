@@ -13,6 +13,8 @@ class StatusColors extends ThemeExtension<StatusColors> {
     required this.missedText,
     required this.inProgress,
     required this.inProgressText,
+    required this.off,
+    required this.offText,
   });
 
   final Color met;
@@ -25,6 +27,8 @@ class StatusColors extends ThemeExtension<StatusColors> {
   final Color missedText;
   final Color inProgress;
   final Color inProgressText;
+  final Color off;
+  final Color offText;
 
   factory StatusColors.fromScheme(ColorScheme scheme) {
     Color containerFrom(Color seed) => ColorScheme.fromSeed(
@@ -53,6 +57,7 @@ class StatusColors extends ThemeExtension<StatusColors> {
     final short = fill(containerFrom(scheme.error));
     final missed = fill(missedTint);
     final inProgress = fill(containerFrom(Colors.blue));
+    final off = fill(containerFrom(Colors.purple));
 
     return StatusColors(
       met: met,
@@ -65,6 +70,8 @@ class StatusColors extends ThemeExtension<StatusColors> {
       missedText: textOn(missed),
       inProgress: inProgress,
       inProgressText: textOn(inProgress),
+      off: off,
+      offText: textOn(off),
     );
   }
 
@@ -80,6 +87,8 @@ class StatusColors extends ThemeExtension<StatusColors> {
     Color? missedText,
     Color? inProgress,
     Color? inProgressText,
+    Color? off,
+    Color? offText,
   }) {
     return StatusColors(
       met: met ?? this.met,
@@ -92,6 +101,8 @@ class StatusColors extends ThemeExtension<StatusColors> {
       missedText: missedText ?? this.missedText,
       inProgress: inProgress ?? this.inProgress,
       inProgressText: inProgressText ?? this.inProgressText,
+      off: off ?? this.off,
+      offText: offText ?? this.offText,
     );
   }
 
@@ -109,6 +120,8 @@ class StatusColors extends ThemeExtension<StatusColors> {
       missedText: Color.lerp(missedText, other.missedText, t)!,
       inProgress: Color.lerp(inProgress, other.inProgress, t)!,
       inProgressText: Color.lerp(inProgressText, other.inProgressText, t)!,
+      off: Color.lerp(off, other.off, t)!,
+      offText: Color.lerp(offText, other.offText, t)!,
     );
   }
 

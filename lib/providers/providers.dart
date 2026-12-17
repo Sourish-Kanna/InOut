@@ -40,15 +40,27 @@ final monthSessionsProvider = StreamProvider.family<List<Session>, DateTime>((
   return ref.watch(databaseProvider).watchSessionsBetween(start, end);
 });
 
-/// Working days for a given month (defaults to 22 unless overridden).
-final monthWorkingDaysProvider = StreamProvider.family<int, DateTime>((
+final dayMarksProvider = StreamProvider<List<DayMark>>((ref) {
+  return ref.watch(databaseProvider).watchDayMarks();
+});
+
+final monthWorkingDaysOverrideProvider = StreamProvider.family<int?, DateTime>((
   ref,
   month,
 ) {
-  return ref
-      .watch(databaseProvider)
-      .watchWorkingDays(month.year, month.month)
-      .map((d) => d ?? 22);
+  return ref.watch(databaseProvider).watchWorkingDays(month.year, month.month);
+});
+
+/// Working days for a given month (manual override or computed weekdays minus marks).
+final monthWorkingDaysProvider = Provider.family<int, DateTime>((ref, month) {
+  final override = ref.watch(monthWorkingDaysOverrideProvider(month)).value;
+  final dayMarks = ref.watch(dayMarksProvider).value ?? const <DayMark>[];
+  return computeWorkingDays(
+    year: month.year,
+    month: month.month,
+    override: override,
+    markedDates: dayMarks.map((m) => m.date),
+  );
 });
 
 final targetSettingsProvider = StreamProvider<(Duration, Duration)>((ref) {

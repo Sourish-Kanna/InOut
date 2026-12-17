@@ -35,6 +35,8 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     ref.watch(tickerProvider); // keeps open session hours live
     final now = DateTime.now();
     final currentMonthKey = DateTime(now.year, now.month);
+    final isCurrentMonth =
+        _selectedMonth.year == now.year && _selectedMonth.month == now.month;
     final currentWeekKey = weekStartOf(now);
     final isCurrentWeek =
         _selectedWeek.year == currentWeekKey.year &&
@@ -66,6 +68,12 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     final canWeekBack = _selectedWeek.isAfter(weekLowerLimit);
     final canWeekForward = _selectedWeek.isBefore(currentWeekKey);
 
+    final dayMarks = ref.watch(dayMarksProvider).value ?? const <DayMark>[];
+    final marksMap = {
+      for (final m in dayMarks)
+        DateTime(m.date.year, m.date.month, m.date.day): m.type,
+    };
+
     final week =
         ref.watch(selectedWeekSessionsProvider(_selectedWeek)).value ??
         const <Session>[];
@@ -76,8 +84,10 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     final monthWithoutToday = excludeTodayStats(selectedMonthSessions, now);
     final monthWorkedTotal = completedTotal(selectedMonthSessions, now);
 
-    final workingDays =
-        ref.watch(monthWorkingDaysProvider(_selectedMonth)).value ?? 22;
+    final monthOverride = ref
+        .watch(monthWorkingDaysOverrideProvider(_selectedMonth))
+        .value;
+    final workingDays = ref.watch(monthWorkingDaysProvider(_selectedMonth));
 
     final weekStats = periodStats(weekWithoutToday, now);
     final monthStats = periodStats(monthWithoutToday, now);
@@ -102,6 +112,22 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     );
     final effectiveTarget = targetSettings.$1;
     final effectiveThreshold = targetSettings.$2;
+
+    final requiredMonthHours = effectiveTarget * workingDays;
+    final monthHoursLeft = requiredMonthHours > monthWorkedTotal
+        ? requiredMonthHours - monthWorkedTotal
+        : Duration.zero;
+
+    final remDays = remainingWorkingDays(
+      now: now,
+      override: monthOverride,
+      markedDates: dayMarks.map((m) => m.date),
+    );
+    final paceResult = calculatePace(
+      requiredHours: requiredMonthHours,
+      workedHours: monthWorkedTotal,
+      remainingDays: remDays,
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -253,6 +279,131 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                         ),
                       ],
                     ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              // Required vs Worked and Pace Card for Selected Month
+              Card(
+                elevation: 0,
+                color: scheme.surfaceContainerLow,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                  side: BorderSide(
+                    color: scheme.outlineVariant.withValues(alpha: 0.6),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Monthly Target',
+                            style: Theme.of(context).textTheme.titleSmall
+                                ?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.tertiaryContainer,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              '$workingDays working days',
+                              style: Theme.of(context).textTheme.labelSmall
+                                  ?.copyWith(
+                                    color: scheme.onTertiaryContainer,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+                        children: [
+                          _StatMetricTile(
+                            label: 'Required',
+                            value: formatHm(requiredMonthHours),
+                            icon: Icons.flag_outlined,
+                          ),
+                          Container(
+                            height: 32,
+                            width: 1,
+                            color: scheme.outlineVariant,
+                          ),
+                          _StatMetricTile(
+                            label: 'Worked',
+                            value: formatHm(monthWorkedTotal),
+                            icon: Icons.timer_outlined,
+                          ),
+                          Container(
+                            height: 32,
+                            width: 1,
+                            color: scheme.outlineVariant,
+                          ),
+                          _StatMetricTile(
+                            label: 'Left',
+                            value: monthHoursLeft > Duration.zero
+                                ? formatHm(monthHoursLeft)
+                                : '0h 0m',
+                            icon: Icons.hourglass_empty_outlined,
+                          ),
+                        ],
+                      ),
+                      if (isCurrentMonth) ...[
+                        const SizedBox(height: 12),
+                        const Divider(height: 1),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Icon(
+                              paceResult is PaceTargetMet
+                                  ? Icons.check_circle
+                                  : Icons.speed,
+                              size: 16,
+                              color: paceResult is PaceTargetMet
+                                  ? status.met
+                                  : scheme.primary,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                switch (paceResult) {
+                                  PaceTargetMet() => 'Target met',
+                                  PaceShortNoDaysLeft(:final shortage) =>
+                                    'Short by ${formatHm(shortage)}',
+                                  PaceNeededPerDay(
+                                    :final neededPerDay,
+                                    :final remainingDays,
+                                  ) =>
+                                    'Needed per remaining working day: ${formatHm(neededPerDay)} ($remainingDays ${remainingDays == 1 ? 'day' : 'days'} left)',
+                                },
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                      color: paceResult is PaceTargetMet
+                                          ? status.metText
+                                          : scheme.onSurface,
+                                    ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),
@@ -465,7 +616,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                         const Divider(height: 1),
                         const SizedBox(height: 12),
 
-                        // Day by day breakdown for this week with fun badges
+                        // Day by day breakdown for this week
                         for (var i = 0; i < 7; i++) ...[
                           () {
                             final day = DateTime(
@@ -476,13 +627,32 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                             if (_sameDay(day, now)) {
                               return const SizedBox.shrink();
                             }
+                            final dayKey = DateTime(
+                              day.year,
+                              day.month,
+                              day.day,
+                            );
                             final isWeekend = day.weekday >= DateTime.saturday;
-                            final list = byDay[day] ?? const <Session>[];
+                            final mark = marksMap[dayKey];
+                            final list = byDay[dayKey] ?? const <Session>[];
                             final worked = totalFor(list, now);
                             final out = daySummary(list, now)?.outTime;
                             final progress =
                                 (worked.inMinutes / effectiveTarget.inMinutes)
                                     .clamp(0.0, 1.0);
+
+                            String workedText;
+                            if (worked > Duration.zero) {
+                              workedText = formatHm(worked);
+                            } else if (mark != null) {
+                              workedText = mark == DayMarkType.leave
+                                  ? 'Leave'
+                                  : 'Holiday';
+                            } else if (isWeekend) {
+                              workedText = 'Rest';
+                            } else {
+                              workedText = '-';
+                            }
 
                             Color barColor;
                             Widget? targetIcon;
@@ -497,6 +667,8 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                               barColor = status.partial;
                             } else if (worked > Duration.zero) {
                               barColor = status.short;
+                            } else if (mark != null) {
+                              barColor = status.off;
                             } else {
                               barColor = scheme.outlineVariant;
                             }
@@ -568,9 +740,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Text(
-                                          worked > Duration.zero
-                                              ? formatHm(worked)
-                                              : (isWeekend ? 'Rest' : '-'),
+                                          workedText,
                                           textAlign: TextAlign.end,
                                           style: Theme.of(context)
                                               .textTheme

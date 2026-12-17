@@ -794,12 +794,223 @@ class AppSettingsCompanion extends UpdateCompanion<AppSetting> {
   }
 }
 
+class $DayMarksTable extends DayMarks with TableInfo<$DayMarksTable, DayMark> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $DayMarksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _dateMeta = const VerificationMeta('date');
+  @override
+  late final GeneratedColumn<DateTime> date = GeneratedColumn<DateTime>(
+    'date',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<DayMarkType, int> type =
+      GeneratedColumn<int>(
+        'type',
+        aliasedName,
+        false,
+        type: DriftSqlType.int,
+        requiredDuringInsert: true,
+      ).withConverter<DayMarkType>($DayMarksTable.$convertertype);
+  @override
+  List<GeneratedColumn> get $columns => [date, type];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'day_marks';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<DayMark> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('date')) {
+      context.handle(
+        _dateMeta,
+        date.isAcceptableOrUnknown(data['date']!, _dateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dateMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {date};
+  @override
+  DayMark map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return DayMark(
+      date: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}date'],
+      )!,
+      type: $DayMarksTable.$convertertype.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.int,
+          data['${effectivePrefix}type'],
+        )!,
+      ),
+    );
+  }
+
+  @override
+  $DayMarksTable createAlias(String alias) {
+    return $DayMarksTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<DayMarkType, int, int> $convertertype =
+      const EnumIndexConverter<DayMarkType>(DayMarkType.values);
+}
+
+class DayMark extends DataClass implements Insertable<DayMark> {
+  final DateTime date;
+  final DayMarkType type;
+  const DayMark({required this.date, required this.type});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['date'] = Variable<DateTime>(date);
+    {
+      map['type'] = Variable<int>($DayMarksTable.$convertertype.toSql(type));
+    }
+    return map;
+  }
+
+  DayMarksCompanion toCompanion(bool nullToAbsent) {
+    return DayMarksCompanion(date: Value(date), type: Value(type));
+  }
+
+  factory DayMark.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return DayMark(
+      date: serializer.fromJson<DateTime>(json['date']),
+      type: $DayMarksTable.$convertertype.fromJson(
+        serializer.fromJson<int>(json['type']),
+      ),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'date': serializer.toJson<DateTime>(date),
+      'type': serializer.toJson<int>(
+        $DayMarksTable.$convertertype.toJson(type),
+      ),
+    };
+  }
+
+  DayMark copyWith({DateTime? date, DayMarkType? type}) =>
+      DayMark(date: date ?? this.date, type: type ?? this.type);
+  DayMark copyWithCompanion(DayMarksCompanion data) {
+    return DayMark(
+      date: data.date.present ? data.date.value : this.date,
+      type: data.type.present ? data.type.value : this.type,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DayMark(')
+          ..write('date: $date, ')
+          ..write('type: $type')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(date, type);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DayMark && other.date == this.date && other.type == this.type);
+}
+
+class DayMarksCompanion extends UpdateCompanion<DayMark> {
+  final Value<DateTime> date;
+  final Value<DayMarkType> type;
+  final Value<int> rowid;
+  const DayMarksCompanion({
+    this.date = const Value.absent(),
+    this.type = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  DayMarksCompanion.insert({
+    required DateTime date,
+    required DayMarkType type,
+    this.rowid = const Value.absent(),
+  }) : date = Value(date),
+       type = Value(type);
+  static Insertable<DayMark> custom({
+    Expression<DateTime>? date,
+    Expression<int>? type,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (date != null) 'date': date,
+      if (type != null) 'type': type,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  DayMarksCompanion copyWith({
+    Value<DateTime>? date,
+    Value<DayMarkType>? type,
+    Value<int>? rowid,
+  }) {
+    return DayMarksCompanion(
+      date: date ?? this.date,
+      type: type ?? this.type,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (date.present) {
+      map['date'] = Variable<DateTime>(date.value);
+    }
+    if (type.present) {
+      map['type'] = Variable<int>(
+        $DayMarksTable.$convertertype.toSql(type.value),
+      );
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DayMarksCompanion(')
+          ..write('date: $date, ')
+          ..write('type: $type, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $SessionsTable sessions = $SessionsTable(this);
   late final $MonthSettingsTable monthSettings = $MonthSettingsTable(this);
   late final $AppSettingsTable appSettings = $AppSettingsTable(this);
+  late final $DayMarksTable dayMarks = $DayMarksTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -808,6 +1019,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     sessions,
     monthSettings,
     appSettings,
+    dayMarks,
   ];
 }
 
@@ -1305,6 +1517,141 @@ typedef $$AppSettingsTableProcessedTableManager =
       AppSetting,
       PrefetchHooks Function()
     >;
+typedef $$DayMarksTableCreateCompanionBuilder = DayMarksCompanion Function({
+  required DateTime date,
+  required DayMarkType type,
+  Value<int> rowid,
+});
+typedef $$DayMarksTableUpdateCompanionBuilder = DayMarksCompanion Function({
+  Value<DateTime> date,
+  Value<DayMarkType> type,
+  Value<int> rowid,
+});
+
+class $$DayMarksTableFilterComposer
+    extends Composer<_$AppDatabase, $DayMarksTable> {
+  $$DayMarksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<DateTime> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<DayMarkType, DayMarkType, int> get type =>
+      $composableBuilder(
+        column: $table.type,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+}
+
+class $$DayMarksTableOrderingComposer
+    extends Composer<_$AppDatabase, $DayMarksTable> {
+  $$DayMarksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<DateTime> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get type => $composableBuilder(
+    column: $table.type,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$DayMarksTableAnnotationComposer
+    extends Composer<_$AppDatabase, $DayMarksTable> {
+  $$DayMarksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<DateTime> get date =>
+      $composableBuilder(column: $table.date, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DayMarkType, int> get type =>
+      $composableBuilder(column: $table.type, builder: (column) => column);
+}
+
+class $$DayMarksTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $DayMarksTable,
+          DayMark,
+          $$DayMarksTableFilterComposer,
+          $$DayMarksTableOrderingComposer,
+          $$DayMarksTableAnnotationComposer,
+          $$DayMarksTableCreateCompanionBuilder,
+          $$DayMarksTableUpdateCompanionBuilder,
+          (DayMark, BaseReferences<_$AppDatabase, $DayMarksTable, DayMark>),
+          DayMark,
+          PrefetchHooks Function()
+        > {
+  $$DayMarksTableTableManager(_$AppDatabase db, $DayMarksTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$DayMarksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$DayMarksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$DayMarksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<DateTime> date = const Value.absent(),
+            Value<DayMarkType> type = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) => DayMarksCompanion(date: date, type: type, rowid: rowid),
+          createCompanionCallback: ({
+            required DateTime date,
+            required DayMarkType type,
+            Value<int> rowid = const Value.absent(),
+          }) => DayMarksCompanion.insert(date: date, type: type, rowid: rowid),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$DayMarksTable, DayMark>(table),
+                  BaseReferences<_$AppDatabase, $DayMarksTable, DayMark>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$DayMarksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $DayMarksTable,
+      DayMark,
+      $$DayMarksTableFilterComposer,
+      $$DayMarksTableOrderingComposer,
+      $$DayMarksTableAnnotationComposer,
+      $$DayMarksTableCreateCompanionBuilder,
+      $$DayMarksTableUpdateCompanionBuilder,
+      (DayMark, BaseReferences<_$AppDatabase, $DayMarksTable, DayMark>),
+      DayMark,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -1315,4 +1662,6 @@ class $AppDatabaseManager {
       $$MonthSettingsTableTableManager(_db, _db.monthSettings);
   $$AppSettingsTableTableManager get appSettings =>
       $$AppSettingsTableTableManager(_db, _db.appSettings);
+  $$DayMarksTableTableManager get dayMarks =>
+      $$DayMarksTableTableManager(_db, _db.dayMarks);
 }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/app_database.dart';
 import '../providers/providers.dart';
+import '../utils/time_utils.dart';
 
 /// Add (session == null) or edit/delete a session. [day] decides the date.
 Future<void> showSessionEditor(
@@ -10,10 +11,13 @@ Future<void> showSessionEditor(
   WidgetRef ref, {
   required DateTime day,
   Session? session,
-}) {
+}) async {
   final db = ref.read(databaseProvider);
   final isNew = session == null;
   final base = DateTime(day.year, day.month, day.day);
+
+  final settings = await db.getAppSettings();
+  final (dailyTarget, _) = targetSettingsFor(settings);
 
   final now = DateTime.now();
   var defIn = base.add(const Duration(hours: 11));
@@ -28,14 +32,44 @@ Future<void> showSessionEditor(
     if (defIn.isBefore(base)) defIn = base;
   }
 
+  // Stale = session != null, clockOut == null, and clockIn date != today
+  final isStale =
+      session != null &&
+      session.clockOut == null &&
+      !(session.clockIn.year == now.year &&
+          session.clockIn.month == now.month &&
+          session.clockIn.day == now.day);
+
+  TimeOfDay? prefilledOutTime;
+  if (isStale) {
+    var prefilledDateTime = session.clockIn.add(dailyTarget);
+    final dayEnd = DateTime(
+      session.clockIn.year,
+      session.clockIn.month,
+      session.clockIn.day,
+      23,
+      59,
+    );
+    if (prefilledDateTime.isAfter(dayEnd)) {
+      prefilledDateTime = dayEnd;
+    }
+    prefilledOutTime = TimeOfDay.fromDateTime(prefilledDateTime);
+  }
+
   TimeOfDay inT = TimeOfDay.fromDateTime(session?.clockIn ?? defIn);
   TimeOfDay? outT = session?.clockOut != null
       ? TimeOfDay.fromDateTime(session!.clockOut!)
-      : (isNew ? TimeOfDay.fromDateTime(defOut) : null); // null = still in
+      : (isStale
+            ? prefilledOutTime
+            : (isNew
+                  ? TimeOfDay.fromDateTime(defOut)
+                  : null)); // null = still in for open session today
   String? error;
 
   DateTime at(TimeOfDay t) =>
       DateTime(base.year, base.month, base.day, t.hour, t.minute);
+
+  if (!context.mounted) return;
 
   return showDialog<void>(
     context: context,
@@ -44,7 +78,8 @@ Future<void> showSessionEditor(
         Future<void> pick(bool isIn) async {
           final t = await showTimePicker(
             context: ctx,
-            initialTime: (isIn ? inT : outT) ?? TimeOfDay.now(),
+            initialTime:
+                (isIn ? inT : outT) ?? prefilledOutTime ?? TimeOfDay.now(),
           );
           if (t == null) return;
           setState(() {
@@ -54,6 +89,10 @@ Future<void> showSessionEditor(
         }
 
         Future<void> save() async {
+          if (isStale && outT == null) {
+            setState(() => error = 'Set a clock-out time for stale session');
+            return;
+          }
           try {
             if (isNew) {
               await db.addSession(at(inT), at(outT!));

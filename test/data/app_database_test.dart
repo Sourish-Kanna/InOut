@@ -1,5 +1,5 @@
-import 'package:drift/native.dart';
 import 'package:drift/drift.dart' hide isNull;
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:in_out/data/app_database.dart';
 
@@ -118,5 +118,31 @@ void main() {
       ),
       throwsA(isA<SessionException>()),
     );
+  });
+
+  test('supports day marks CRUD operations', () async {
+    final leaveDay = DateTime(2026, 11, 10);
+    final holidayDay = DateTime(2026, 11, 11);
+
+    await db.setDayMark(leaveDay, DayMarkType.leave);
+    await db.setDayMark(holidayDay, DayMarkType.holiday);
+
+    var marks = await db.getAllDayMarks();
+    expect(marks, hasLength(2));
+    expect(marks[0].date, leaveDay);
+    expect(marks[0].type, DayMarkType.leave);
+    expect(marks[1].date, holidayDay);
+    expect(marks[1].type, DayMarkType.holiday);
+
+    // Update mark type via setDayMark on conflict
+    await db.setDayMark(leaveDay, DayMarkType.holiday);
+    marks = await db.getAllDayMarks();
+    expect(marks.first.type, DayMarkType.holiday);
+
+    // Clear day mark
+    await db.clearDayMark(leaveDay);
+    marks = await db.getAllDayMarks();
+    expect(marks, hasLength(1));
+    expect(marks.single.date, holidayDay);
   });
 }

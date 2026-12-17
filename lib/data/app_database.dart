@@ -30,6 +30,16 @@ class AppSettings extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+enum DayMarkType { leave, holiday }
+
+class DayMarks extends Table {
+  DateTimeColumn get date => dateTime()();
+  IntColumn get type => intEnum<DayMarkType>()();
+
+  @override
+  Set<Column> get primaryKey => {date};
+}
+
 class SessionException implements Exception {
   SessionException(this.message);
   final String message;
@@ -44,13 +54,13 @@ class StaleSessionException extends SessionException {
 bool _sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
 
-@DriftDatabase(tables: [Sessions, MonthSettings, AppSettings])
+@DriftDatabase(tables: [Sessions, MonthSettings, AppSettings, DayMarks])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'punch_clock'));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -63,6 +73,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 3) {
         await m.createTable(appSettings);
+      }
+      if (from < 4) {
+        await m.createTable(dayMarks);
       }
     },
   );
@@ -108,12 +121,34 @@ class AppDatabase extends _$AppDatabase {
         .map((row) => row?.workingDays);
   }
 
-  Future<int> getWorkingDays(int year, int month) async {
+  Future<int?> getWorkingDays(int year, int month) async {
     final row =
         await (select(monthSettings)
               ..where((s) => s.year.equals(year) & s.month.equals(month)))
             .getSingleOrNull();
-    return row?.workingDays ?? 22;
+    return row?.workingDays;
+  }
+
+  Stream<List<DayMark>> watchDayMarks() {
+    return (select(
+      dayMarks,
+    )..orderBy([(d) => OrderingTerm.asc(d.date)])).watch();
+  }
+
+  Future<List<DayMark>> getAllDayMarks() {
+    return (select(dayMarks)..orderBy([(d) => OrderingTerm.asc(d.date)])).get();
+  }
+
+  Future<void> setDayMark(DateTime date, DayMarkType type) async {
+    final normalized = DateTime(date.year, date.month, date.day);
+    await into(dayMarks).insertOnConflictUpdate(
+      DayMarksCompanion(date: Value(normalized), type: Value(type)),
+    );
+  }
+
+  Future<void> clearDayMark(DateTime date) async {
+    final normalized = DateTime(date.year, date.month, date.day);
+    await (delete(dayMarks)..where((d) => d.date.equals(normalized))).go();
   }
 
   Future<void> setWorkingDays(int year, int month, int days) async {
@@ -124,6 +159,12 @@ class AppDatabase extends _$AppDatabase {
         workingDays: Value(days),
       ),
     );
+  }
+
+  Future<void> deleteWorkingDays(int year, int month) async {
+    await (delete(
+      monthSettings,
+    )..where((s) => s.year.equals(year) & s.month.equals(month))).go();
   }
 
   Future<List<MonthSetting>> getAllMonthSettings() =>

@@ -16,6 +16,7 @@ void main() {
         (status.short, status.shortText),
         (status.missed, status.missedText),
         (status.inProgress, status.inProgressText),
+        (status.off, status.offText),
       ];
 
       for (final (fill, text) in pairs) {

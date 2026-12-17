@@ -57,6 +57,27 @@ void main() {
       );
     });
 
+    test('inProgress takes precedence over hours logged today', () {
+      expect(
+        dayStatus(
+          day: friday,
+          total: const Duration(hours: 3),
+          now: now,
+          inProgress: true,
+        ),
+        DayStatus.inProgress,
+      );
+      expect(
+        dayStatus(
+          day: friday,
+          total: const Duration(hours: 8),
+          now: now,
+          inProgress: true,
+        ),
+        DayStatus.inProgress,
+      );
+    });
+
     test('uses the 8-hour, 5-hour, and zero thresholds', () {
       expect(
         dayStatus(
@@ -84,6 +105,36 @@ void main() {
           inProgress: false,
         ),
         DayStatus.short,
+      );
+    });
+
+    test(
+      'returns DayStatus.off for a marked empty day and does not report missed',
+      () {
+        final pastThursday = DateTime(2026, 12, 3);
+        expect(
+          dayStatus(
+            day: pastThursday,
+            total: Duration.zero,
+            now: now,
+            inProgress: false,
+            isMarked: true,
+          ),
+          DayStatus.off,
+        );
+      },
+    );
+
+    test('marked day with hours keeps normal status', () {
+      expect(
+        dayStatus(
+          day: friday,
+          total: const Duration(hours: 8),
+          now: now,
+          inProgress: false,
+          isMarked: true,
+        ),
+        DayStatus.met,
       );
     });
 
@@ -169,6 +220,107 @@ void main() {
         DayStatus.missed,
       );
     });
+  });
+
+  group('computeWorkingDays', () {
+    test('override wins over weekday computation', () {
+      final days = computeWorkingDays(
+        year: 2026,
+        month: 11,
+        override: 15,
+        markedDates: [DateTime(2026, 11, 2)],
+      );
+      expect(days, 15);
+    });
+
+    test('marks reduce working days and weekend marks are ignored', () {
+      // Nov 2026 has 21 weekdays (Mon-Fri).
+      // Mark Nov 2 (Mon) and Nov 3 (Tue) as weekday marks, and Nov 7 (Sat) as weekend mark.
+      final days = computeWorkingDays(
+        year: 2026,
+        month: 11,
+        markedDates: [
+          DateTime(2026, 11, 2),
+          DateTime(2026, 11, 3),
+          DateTime(2026, 11, 7), // Saturday
+        ],
+      );
+      expect(days, 19);
+    });
+
+    test('handles month lengths correctly (Feb non-leap/leap, 30/31 days)', () {
+      // Feb 2026 (non-leap, 28 days: Feb 1 is Sun, 20 weekdays)
+      expect(computeWorkingDays(year: 2026, month: 2), 20);
+      // Feb 2028 (leap year, 29 days: Feb 1 is Tue, 21 weekdays)
+      expect(computeWorkingDays(year: 2028, month: 2), 21);
+      // Nov 2026 (30 days, 21 weekdays)
+      expect(computeWorkingDays(year: 2026, month: 11), 21);
+      // Dec 2026 (31 days, 23 weekdays)
+      expect(computeWorkingDays(year: 2026, month: 12), 23);
+    });
+  });
+
+  group('remainingWorkingDays and calculatePace', () {
+    test('remainingWorkingDays counts today (inclusive) to end of month', () {
+      // Tuesday Nov 24, 2026. Remaining weekdays in Nov 2026: Nov 24, 25, 26, 27, 30 = 5 days.
+      final now = DateTime(2026, 11, 24, 10);
+      expect(remainingWorkingDays(now: now), 5);
+    });
+
+    test(
+      'remainingWorkingDays excludes marked weekdays and respects override',
+      () {
+        final now = DateTime(2026, 11, 24, 10);
+        final days = remainingWorkingDays(
+          now: now,
+          markedDates: [DateTime(2026, 11, 25)],
+        );
+        expect(days, 4);
+
+        final daysWithOverride = remainingWorkingDays(now: now, override: 3);
+        expect(daysWithOverride, 3);
+      },
+    );
+
+    test(
+      'calculatePace handles target met, no days left, and needed per day',
+      () {
+        final requiredHours = const Duration(hours: 160);
+
+        // Target met
+        final met = calculatePace(
+          requiredHours: requiredHours,
+          workedHours: const Duration(hours: 165),
+          remainingDays: 5,
+        );
+        expect(met, isA<PaceTargetMet>());
+
+        // Nothing remaining and short
+        final shortNoDays = calculatePace(
+          requiredHours: requiredHours,
+          workedHours: const Duration(hours: 140),
+          remainingDays: 0,
+        );
+        expect(shortNoDays, isA<PaceShortNoDaysLeft>());
+        expect(
+          (shortNoDays as PaceShortNoDaysLeft).shortage,
+          const Duration(hours: 20),
+        );
+
+        // Needed per day
+        final needed = calculatePace(
+          requiredHours: requiredHours,
+          workedHours: const Duration(hours: 120),
+          remainingDays: 5,
+        );
+        expect(needed, isA<PaceNeededPerDay>());
+        expect(
+          (needed as PaceNeededPerDay).neededPerDay,
+          const Duration(hours: 8),
+        );
+        expect(needed.remainingDays, 5);
+      },
+    );
   });
 
   group('daySummary and weeklyAverage', () {

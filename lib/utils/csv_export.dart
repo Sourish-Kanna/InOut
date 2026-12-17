@@ -22,6 +22,7 @@ class ExportResult {
 String _buildCsvContent({
   required List<dynamic> sessions,
   required List<dynamic> monthSettingsList,
+  required List<dynamic> dayMarksList,
 }) {
   final dateFmt = DateFormat('yyyy-MM-dd');
   final dayFmt = DateFormat('EEE');
@@ -71,6 +72,18 @@ String _buildCsvContent({
     }
   }
 
+  if (dayMarksList.isNotEmpty) {
+    if (rows.isNotEmpty) rows.add([]);
+
+    rows.add(['--- DAY MARKS ---']);
+    rows.add(['Date', 'Type']);
+
+    for (final dm in dayMarksList) {
+      final typeStr = dm.type == DayMarkType.leave ? 'Leave' : 'Holiday';
+      rows.add([dateFmt.format(dm.date), typeStr]);
+    }
+  }
+
   return csv.encode(rows);
 }
 
@@ -80,8 +93,9 @@ Future<ExportResult?> exportCsv(AppDatabase db) async {
   try {
     final sessions = await db.getAllSessions();
     final monthSettingsList = await db.getAllMonthSettings();
+    final dayMarksList = await db.getAllDayMarks();
 
-    if (sessions.isEmpty && monthSettingsList.isEmpty) {
+    if (sessions.isEmpty && monthSettingsList.isEmpty && dayMarksList.isEmpty) {
       return null;
     }
 
@@ -90,6 +104,7 @@ Future<ExportResult?> exportCsv(AppDatabase db) async {
       () => _buildCsvContent(
         sessions: sessions,
         monthSettingsList: monthSettingsList,
+        dayMarksList: dayMarksList,
       ),
     );
 

@@ -8,7 +8,7 @@
 
 > **A personal office punch in/out tracker: tap to clock in, tap to clock out, and see your hours by day and month.**
 
-InOut is a local-first Flutter app for tracking how long you spend in the office. It records the device time when you clock in and out, adds up your sessions per day, and shows the result in a color-coded calendar with a monthly total. It has no backend and no account.
+InOut is a Flutter app for tracking how long you spend in the office. It records the device time when you clock in and out, adds up your sessions per day, and shows the result in a color-coded calendar with a monthly total. It has no backend and no account.
 
 It is built for one person: tracking my own office hours. **Android is the supported platform (portrait only).** iOS project files exist, but the app has not been built or run on iOS yet.
 
@@ -45,13 +45,14 @@ Design constraints:
 - **Live daily total** with a progress ring toward an editable daily target (default 8 hours)
 - **First in, last out and the span between them** for any day
 - **Calendar view** (Monday-first) with hours per day and theme-aware color coding
+- **Day marks (Leave / Holiday)**: mark dates to adjust required monthly working days without altering logged session hours
 - **Monthly total** that follows the visible month
-- **Stats tab: month and week selectors (up to 6 months / 6 weeks), weekly average, daily average, out time**
+- **Stats tab: required vs. worked hours, current month pace calculation (needed per remaining working day), week and month selectors (up to 6 months / 6 weeks), weekly average, daily average, out time**
 - **Out time between sessions**
 - **Morning and evening reminders (Mon-Fri)** (reminder times are constants in `lib/utils/reminders.dart` and use IST / Asia/Kolkata)
 - **Portrait only** orientation lock
-- **Add, edit and delete sessions** manually
-- **CSV export** straight to `Downloads/InOut/` on Android
+- **Add, edit and delete sessions** manually, with automatic prefill and validation for stale open sessions from earlier days
+- **CSV export** straight to `Downloads/InOut/` on Android, including sessions, working day overrides, and day marks
 - Light and dark themes
 - Editable daily target and partial-threshold settings
 
@@ -59,7 +60,7 @@ Design constraints:
 
 - An open session survives the app being killed or the phone restarting
 - Overlapping sessions, future times, and clock-out before clock-in are rejected
-- A session left open from an earlier day is flagged, and clocking out opens the editor so you can enter the real time
+- A session left open from an earlier day is prefilled with clock-in + daily target (capped at 23:59 of that day), and saving requires setting a real clock-out time
 - Weekends are never marked as missed, but hours logged on them still count
 - Data is stored in a local SQLite database on the device. Use CSV export to keep a copy
 
@@ -71,6 +72,7 @@ Design constraints:
 | 🟨 Amber | At or above the partial threshold (default 5h), but under the target |
 | 🟥 Red | Under the partial threshold |
 | 🩷 Pale red | Past weekday with no hours |
+| 🟪 Purple | Day marked as Off (Leave or Holiday with no logged hours) |
 | 🟦 Blue | Clocked in right now |
 
 Today is colored by the hours logged so far, and turns blue only while a session is running. The target and partial threshold are editable in **Calendar > Edit targets**. Calendar navigation is Monday-first, limited to the first recorded day and the current month.
@@ -93,11 +95,11 @@ Punching, adding and editing all go through the same checks inside a single tran
 
 ### 3. Derived data is never stored
 
-Daily totals, month totals, first-in/last-out and calendar colors are computed from the sessions. One ordered Drift stream of all sessions feeds calendar pages and the selected-day list, so swiping between months does not wait for a new query. Calendar and Stats use the same completed-month total, excluding today.
+Daily totals, month totals, first-in/last-out, day mark counts, and calendar colors are computed from the database. One ordered Drift stream feeds calendar pages and the selected-day list, so swiping between months does not wait for a new query. Calendar and Stats use the same completed-month total, excluding today.
 
 ### 4. Honest handling of forgotten clock-outs
 
-A session left open on a past day counts as zero hours until it is corrected, instead of silently inflating the day to 20+ hours. The Home screen shows a warning, the calendar marks that day, and the day's span is left blank until it is fixed.
+A session left open on a past day is flagged as stale. When editing, Out is prefilled with `clockIn + dailyTarget` capped at 23:59 of that day, preventing invalid cross-day sessions, and saving requires a real clock-out time.
 
 ### 5. Ready-made packages, chosen for Flutter 3.50
 
@@ -140,33 +142,35 @@ Flutter 3.50 splits Material into a separate `material_ui` package. `table_calen
 lib/
 ├── main.dart                  # App + light/dark theme (deepPurple seed, orange accent) + portrait lock
 ├── data/
-│   └── app_database.dart      # Drift table, queries, validation rules
+│   └── app_database.dart      # Drift tables (Sessions, MonthSettings, AppSettings, DayMarks), queries, validation rules
 ├── providers/
-│   └── providers.dart         # Riverpod stream providers (open session, all sessions, periods)
+│   └── providers.dart         # Riverpod stream providers (open session, all sessions, day marks, working days)
 ├── screens/
 │   ├── app_shell.dart         # Bottom navigation
 │   ├── home_screen.dart       # Clock button, progress ring, today's sessions, test notification FAB
-│   ├── calendar_screen.dart   # Calendar, month total, day sessions, CSV export
-│   └── stats_screen.dart      # Stats tab: week and month totals, averages, out time, history
+│   ├── calendar_screen.dart   # Calendar, month total, day marks, day sessions, CSV export
+│   └── stats_screen.dart      # Stats tab: required vs worked, current month pace, week/month totals, averages, out time
 ├── widgets/
-│   ├── session_editor.dart    # Add / edit / delete dialog
+│   ├── session_editor.dart    # Add / edit / delete dialog with stale session prefill
 │   └── day_summary.dart       # First in / last out / span row
 └── utils/
-    ├── time_utils.dart        # Durations, daily totals, day status, day summary
-    ├── csv_export.dart        # CSV builder and Downloads writer
+    ├── time_utils.dart        # Durations, daily totals, day status, working days calculation, pace calculation
+    ├── csv_export.dart        # CSV builder (sessions, month settings, day marks) and Downloads writer
     ├── reminders.dart         # Morning and evening reminders (Mon-Fri, IST)
     └── app_logger.dart        # Error logger
 
 test/
 ├── data/
-│   ├── app_database_test.dart # Database behavior
-│   └── app_database_migration_test.dart # v2-to-v3 migration
+│   ├── app_database_test.dart # Database behavior & DayMarks CRUD
+│   └── app_database_migration_test.dart # v2-to-v3 and v3-to-v4 migrations
 ├── screens/
 │   └── calendar_screen_test.dart # Calendar colors and responsive layout
 ├── theme/
 │   └── status_colors_test.dart # Light/dark contrast checks
+├── widgets/
+│   └── session_editor_test.dart # Stale session prefill & save validation
 └── utils/
-    └── time_utils_test.dart   # Unit tests covering totals, weeks, and session rules
+    └── time_utils_test.dart   # Unit tests covering totals, required days, pace, and session rules
 ```
 
 ### CSV export
@@ -174,10 +178,16 @@ test/
 Saved to `Downloads/InOut/inout_sessions_<timestamp>.csv`:
 
 ```csv
+--- SESSIONS ---
 ID,Date,Day,Clock In,Clock Out,Minutes,Hours,Status
 12,2026-11-18,Wed,09:05,13:00,235,3.92,Completed
 13,2026-11-18,Wed,14:00,18:30,270,4.50,Completed
 14,2026-11-19,Thu,09:10,,,,Open
+
+--- DAY MARKS ---
+Date,Type
+2026-11-20,Leave
+2026-11-26,Holiday
 ```
 
 An unfinished session has an empty clock-out and is marked `Open`.
@@ -267,7 +277,7 @@ flutter build apk --flavor beta
   - No night shifts: a session cannot cross midnight
   - Device time is trusted, so changing the phone clock changes the data
   - CSV export only: there is no in-app import or restore
-  - Tests cover time/session rules, database migration, and Calendar layout/data
+  - Tests cover time/session rules, working day & pace calculations, database migration, and Calendar layout/data
 
 ---
 

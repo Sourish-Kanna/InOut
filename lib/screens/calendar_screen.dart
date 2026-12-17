@@ -171,11 +171,16 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     WidgetRef ref,
     DateTime month,
   ) async {
-    final currentDays = await ref
-        .read(databaseProvider)
-        .getWorkingDays(month.year, month.month);
-    final controller = TextEditingController(text: currentDays.toString());
     final db = ref.read(databaseProvider);
+    final override = await db.getWorkingDays(month.year, month.month);
+    final dayMarks = await db.getAllDayMarks();
+    final computedDefault = computeWorkingDays(
+      year: month.year,
+      month: month.month,
+      markedDates: dayMarks.map((m) => m.date),
+    );
+    final initialValue = override ?? computedDefault;
+    final controller = TextEditingController(text: initialValue.toString());
     try {
       if (!context.mounted) return;
       final res = await showDialog<int>(
@@ -187,8 +192,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
-                'Default is 22 working days per month. Adjust this if the month has holidays or custom workdays.',
+              Text(
+                'Computed default for ${DateFormat('MMMM yyyy').format(month)} is $computedDefault working days (Mon-Fri minus marked weekdays). Adjust this if you want a custom override.',
               ),
               const SizedBox(height: 16),
               TextField(
@@ -202,6 +207,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             ],
           ),
           actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, -1),
+              child: const Text('Reset to Default'),
+            ),
             TextButton(
               onPressed: () => Navigator.pop(ctx),
               child: const Text('Cancel'),
@@ -219,7 +228,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         ),
       );
       if (res != null) {
-        await db.setWorkingDays(month.year, month.month, res);
+        if (res == -1) {
+          await db.deleteWorkingDays(month.year, month.month);
+        } else {
+          await db.setWorkingDays(month.year, month.month, res);
+        }
       }
     } finally {
       controller.dispose();
@@ -232,6 +245,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     DayStatus.short => (status.short, status.shortText),
     DayStatus.missed => (status.missed, status.missedText),
     DayStatus.inProgress => (status.inProgress, status.inProgressText),
+    DayStatus.off => (status.off, status.offText),
     DayStatus.none => null,
   };
 
@@ -277,6 +291,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         ),
         _legendChip(_palette(DayStatus.missed, status)!.$1, 'missed'),
         _legendChip(_palette(DayStatus.inProgress, status)!.$1, 'in progress'),
+        _legendChip(_palette(DayStatus.off, status)!.$1, 'off'),
         _legendChip(
           dark
               ? scheme.tertiaryContainer.withValues(alpha: 0.25)
@@ -293,6 +308,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final now = DateTime.now();
     final firstSessionState = ref.watch(firstSessionDateProvider);
     final allSessionsState = ref.watch(allSessionsProvider);
+    final dayMarksState = ref.watch(dayMarksProvider);
+    final dayMarks = dayMarksState.value ?? const <DayMark>[];
+    final marksMap = {for (final m in dayMarks) _key(m.date): m.type};
+
     final hasCalendarData =
         firstSessionState.hasValue && allSessionsState.hasValue;
     final firstSession = firstSessionState.hasValue
@@ -355,6 +374,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         inProgress: openDays.contains(k) && _sameDay(k, now),
         target: effectiveTarget,
         threshold: effectiveThreshold,
+        isMarked: marksMap.containsKey(k),
       );
     }
 
@@ -631,13 +651,87 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        DateFormat('EEEE, d MMM yyyy').format(selected),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.bold),
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              DateFormat('EEEE, d MMM yyyy').format(selected),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          if (marksMap.containsKey(_key(selected))) ...[
+                            const SizedBox(width: 8),
+                            Chip(
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              labelStyle: Theme.of(context)
+                                  .textTheme
+                                  .labelSmall
+                                  ?.copyWith(fontWeight: FontWeight.bold),
+                              label: Text(
+                                marksMap[_key(selected)] == DayMarkType.leave
+                                    ? 'Leave'
+                                    : 'Holiday',
+                              ),
+                              avatar: Icon(
+                                marksMap[_key(selected)] == DayMarkType.leave
+                                    ? Icons.beach_access
+                                    : Icons.event,
+                                size: 14,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
+                    ),
+                    PopupMenuButton<String>(
+                      tooltip: 'Mark day',
+                      icon: const Icon(Icons.bookmark_add_outlined),
+                      onSelected: (action) async {
+                        final db = ref.read(databaseProvider);
+                        if (action == 'leave') {
+                          await db.setDayMark(selected, DayMarkType.leave);
+                        } else if (action == 'holiday') {
+                          await db.setDayMark(selected, DayMarkType.holiday);
+                        } else if (action == 'clear') {
+                          await db.clearDayMark(selected);
+                        }
+                      },
+                      itemBuilder: (context) => [
+                        PopupMenuItem(
+                          value: 'leave',
+                          child: ListTile(
+                            leading: const Icon(Icons.beach_access),
+                            title: Text(
+                              marksMap[_key(selected)] == DayMarkType.leave
+                                  ? 'Leave (Active)'
+                                  : 'Mark as Leave',
+                            ),
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'holiday',
+                          child: ListTile(
+                            leading: const Icon(Icons.event),
+                            title: Text(
+                              marksMap[_key(selected)] == DayMarkType.holiday
+                                  ? 'Holiday (Active)'
+                                  : 'Mark as Holiday',
+                            ),
+                          ),
+                        ),
+                        if (marksMap.containsKey(_key(selected)))
+                          const PopupMenuItem(
+                            value: 'clear',
+                            child: ListTile(
+                              leading: Icon(Icons.clear),
+                              title: Text('Clear mark'),
+                            ),
+                          ),
+                      ],
                     ),
                   ],
                 ),
@@ -787,8 +881,7 @@ class _MonthProgress extends StatelessWidget {
                     session.clockIn.month == month.month,
               )
               .toList(growable: false);
-          final workingDays =
-              ref.watch(monthWorkingDaysProvider(monthKey)).value ?? 22;
+          final workingDays = ref.watch(monthWorkingDaysProvider(monthKey));
           final monthTotal = completedTotal(monthSessions, now);
           final requiredMonthHours = dailyTarget * workingDays;
           final monthLeft = requiredMonthHours > monthTotal

@@ -17,7 +17,7 @@ TargetSettings targetSettingsFor(AppSetting? setting) => setting == null
 TargetSettings targetSettingsOrDefault(TargetSettings? settings) =>
     settings ?? defaultTargetSettings;
 
-enum DayStatus { none, met, partial, short, missed, inProgress }
+enum DayStatus { none, met, partial, short, missed, inProgress, off }
 
 final _timeFmt = DateFormat('h:mm a');
 
@@ -63,20 +63,128 @@ DayStatus dayStatus({
   required bool inProgress, // open session started on this day
   Duration target = dailyTarget,
   Duration threshold = partialThreshold,
+  bool isMarked = false,
 }) {
   final d = DateTime(day.year, day.month, day.day);
   final today = DateTime(now.year, now.month, now.day);
 
-  if (d.isAfter(today)) return DayStatus.none;
-  if (inProgress) return DayStatus.inProgress; // blue only while running
+  if (d.isAfter(today)) {
+    return isMarked && total == Duration.zero ? DayStatus.off : DayStatus.none;
+  }
+
+  if (inProgress) return DayStatus.inProgress; // blue while session running
   if (total >= target) return DayStatus.met;
   if (total >= threshold) return DayStatus.partial;
   if (total > Duration.zero) return DayStatus.short;
+
+  if (isMarked) return DayStatus.off;
+
   if (d.weekday >= DateTime.saturday) {
     return DayStatus.none; // unworked weekends are not "missed"
   }
   if (d == today) return DayStatus.none; // today, nothing logged yet
   return DayStatus.missed;
+}
+
+/// Required working days for a month.
+/// Manual override if one exists, otherwise (Mon-Fri days in the month minus marked weekdays).
+/// Marks on weekends don't reduce anything.
+int computeWorkingDays({
+  required int year,
+  required int month,
+  int? override,
+  Iterable<DateTime>? markedDates,
+}) {
+  if (override != null) return override;
+
+  final totalDaysInMonth = DateTime(year, month + 1, 0).day;
+  var weekdays = 0;
+  final markedSet =
+      markedDates?.map((d) => DateTime(d.year, d.month, d.day)).toSet() ??
+      <DateTime>{};
+
+  for (var day = 1; day <= totalDaysInMonth; day++) {
+    final d = DateTime(year, month, day);
+    if (d.weekday <= DateTime.friday) {
+      if (!markedSet.contains(d)) {
+        weekdays++;
+      }
+    }
+  }
+  return weekdays;
+}
+
+/// Computes remaining working days in current month starting from [now] (inclusive).
+/// Count unmarked weekdays from [now] (inclusive) to end of month.
+/// If [override] is set, cap at min(override, unmarkedWeekdays).
+int remainingWorkingDays({
+  required DateTime now,
+  int? override,
+  Iterable<DateTime>? markedDates,
+}) {
+  final today = DateTime(now.year, now.month, now.day);
+  final endOfMonth = DateTime(now.year, now.month + 1, 0);
+  final markedSet =
+      markedDates?.map((d) => DateTime(d.year, d.month, d.day)).toSet() ??
+      <DateTime>{};
+
+  var count = 0;
+  for (
+    var d = today;
+    !d.isAfter(endOfMonth);
+    d = DateTime(d.year, d.month, d.day + 1)
+  ) {
+    if (d.weekday <= DateTime.friday && !markedSet.contains(d)) {
+      count++;
+    }
+  }
+
+  if (override != null) {
+    // If an override is set, remaining working days cannot exceed the override limit,
+    // so cap remaining working days at min(override, count).
+    return override < count ? override : count;
+  }
+  return count;
+}
+
+sealed class PaceResult {
+  const PaceResult();
+}
+
+class PaceTargetMet extends PaceResult {
+  const PaceTargetMet();
+}
+
+class PaceShortNoDaysLeft extends PaceResult {
+  const PaceShortNoDaysLeft(this.shortage);
+  final Duration shortage;
+}
+
+class PaceNeededPerDay extends PaceResult {
+  const PaceNeededPerDay({
+    required this.neededPerDay,
+    required this.remainingDays,
+  });
+  final Duration neededPerDay;
+  final int remainingDays;
+}
+
+PaceResult calculatePace({
+  required Duration requiredHours,
+  required Duration workedHours,
+  required int remainingDays,
+}) {
+  if (workedHours >= requiredHours) {
+    return const PaceTargetMet();
+  }
+  final shortage = requiredHours - workedHours;
+  if (remainingDays <= 0) {
+    return PaceShortNoDaysLeft(shortage);
+  }
+  final needed = Duration(
+    microseconds: shortage.inMicroseconds ~/ remainingDays,
+  );
+  return PaceNeededPerDay(neededPerDay: needed, remainingDays: remainingDays);
 }
 
 bool _isSameDay(DateTime a, DateTime b) =>
