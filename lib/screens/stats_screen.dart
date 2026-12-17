@@ -299,7 +299,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                             icon: Icons.bolt_rounded,
                             iconColor: scheme.secondary,
                             badgeColor: scheme.secondaryContainer,
-                            label: 'Daily Average',
+                            label: 'Monthly Average',
                             value: _hm(monthStats.avgPerWorkedDay),
                             subtitle: 'per active day',
                           ),
