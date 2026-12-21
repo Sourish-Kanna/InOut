@@ -213,7 +213,7 @@ cd InOut
 flutter pub get
 
 # Only needed after changing the database schema (the generated file is committed)
-dart run build_runner build --delete-conflicting-outputs
+dart run build_runner build
 
 # Run locally (the default flavor is prod)
 flutter run
