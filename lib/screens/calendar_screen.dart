@@ -8,6 +8,7 @@ import '../data/app_database.dart';
 import '../providers/providers.dart';
 import '../theme/status_colors.dart';
 import '../utils/csv_export.dart';
+import '../utils/reminders.dart';
 import '../utils/time_utils.dart';
 import '../widgets/day_summary.dart';
 import '../widgets/session_editor.dart';
@@ -699,6 +700,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                         } else if (action == 'clear') {
                           await db.clearDayMark(selected);
                         }
+                        await updateReminders(db);
                       },
                       itemBuilder: (context) => [
                         PopupMenuItem(

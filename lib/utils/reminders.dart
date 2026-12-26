@@ -2,24 +2,16 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../data/app_database.dart';
 import 'app_logger.dart';
 
 // ---- Edit these to change the reminders (24-hour clock) ----
-const _morning = (hour: 10, minute: 45);
-const _evening = (hour: 20, minute: 0);
-const _days = [
-  DateTime.monday,
-  DateTime.tuesday,
-  DateTime.wednesday,
-  DateTime.thursday,
-  DateTime.friday,
-];
+const _morning = (hour: 11, minute: 00);
+const _evening = (hour: 20, minute: 5);
 const _timeZone = 'Asia/Kolkata'; // IST, no daylight saving
 // -------------------------------------------------------------
 
 const _channelId = 'reminders';
-const _morningBase = 100; // ids 101-105
-const _eveningBase = 200; // ids 201-205
 
 final _plugin = FlutterLocalNotificationsPlugin();
 
@@ -42,7 +34,7 @@ Future<void> setUpReminders() async {
         >()
         ?.requestNotificationsPermission();
 
-    await _schedule();
+    await updateReminders();
   } catch (e, st) {
     AppLogger.error('Reminder setup failed', error: e, stackTrace: st);
   }
@@ -72,67 +64,106 @@ Future<void> showTestNotification() async {
   }
 }
 
-Future<void> _schedule() async {
-  const details = NotificationDetails(
-    android: AndroidNotificationDetails(
-      _channelId,
-      'Clock in/out reminders',
-      channelDescription: 'Morning and evening reminders to clock in and out',
-      importance: Importance.defaultImportance,
-      priority: Priority.defaultPriority,
-    ),
-  );
+/// Updates/reschedules reminders for the next 30 days, skipping any days marked as Leave or Holiday.
+Future<void> updateReminders([AppDatabase? database]) async {
+  try {
+    tzdata.initializeTimeZones();
+    tz.setLocalLocation(tz.getLocation(_timeZone));
 
-  // Same ids every launch, so each call replaces the previous schedule.
-  for (final day in _days) {
-    await _weekly(
-      _morningBase + day,
-      day,
-      _morning,
-      'Time to clock in?',
-      details,
-    );
-    await _weekly(
-      _eveningBase + day,
-      day,
-      _evening,
-      'Time to clock out?',
-      details,
-    );
+    final db = database ?? AppDatabase();
+    final shouldClose = database == null;
+
+    try {
+      // Cancel all existing pending notifications
+      await _plugin.cancelAll();
+
+      final dayMarks = await db.getAllDayMarks();
+      final markedDates = <String>{};
+      for (final dm in dayMarks) {
+        if (dm.type == DayMarkType.leave || dm.type == DayMarkType.holiday) {
+          markedDates.add(_dateKeyStr(dm.date));
+        }
+      }
+
+      const details = NotificationDetails(
+        android: AndroidNotificationDetails(
+          _channelId,
+          'Clock in/out reminders',
+          channelDescription:
+              'Morning and evening reminders to clock in and out',
+          importance: Importance.defaultImportance,
+          priority: Priority.defaultPriority,
+        ),
+      );
+
+      final now = tz.TZDateTime.now(tz.local);
+      // Schedule for the next 30 days
+      for (int i = 0; i < 30; i++) {
+        final date = now.add(Duration(days: i));
+        // Check if weekday is Mon-Fri
+        if (date.weekday >= DateTime.monday &&
+            date.weekday <= DateTime.friday) {
+          final keyStr = _dateKeyStr(date);
+          if (markedDates.contains(keyStr)) {
+            // Marked as leave or holiday -> skip notification
+            continue;
+          }
+
+          // Morning reminder
+          final morningDt = tz.TZDateTime(
+            tz.local,
+            date.year,
+            date.month,
+            date.day,
+            _morning.hour,
+            _morning.minute,
+          );
+          if (morningDt.isAfter(now)) {
+            final morningId =
+                (date.year * 10000 + date.month * 100 + date.day) * 2;
+            await _plugin.zonedSchedule(
+              id: morningId,
+              title: 'InOut',
+              body: 'Time to clock in?',
+              scheduledDate: morningDt,
+              notificationDetails: details,
+              androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            );
+          }
+
+          // Evening reminder
+          final eveningDt = tz.TZDateTime(
+            tz.local,
+            date.year,
+            date.month,
+            date.day,
+            _evening.hour,
+            _evening.minute,
+          );
+          if (eveningDt.isAfter(now)) {
+            final eveningId =
+                (date.year * 10000 + date.month * 100 + date.day) * 2 + 1;
+            await _plugin.zonedSchedule(
+              id: eveningId,
+              title: 'InOut',
+              body: 'Time to clock out?',
+              scheduledDate: eveningDt,
+              notificationDetails: details,
+              androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            );
+          }
+        }
+      }
+    } finally {
+      if (shouldClose) {
+        await db.close();
+      }
+    }
+  } catch (e, st) {
+    AppLogger.error('Reminder setup/update failed', error: e, stackTrace: st);
   }
 }
 
-Future<void> _weekly(
-  int id,
-  int weekday,
-  ({int hour, int minute}) time,
-  String body,
-  NotificationDetails details,
-) {
-  return _plugin.zonedSchedule(
-    id: id,
-    title: 'InOut',
-    body: body,
-    scheduledDate: _nextOccurrence(weekday, time),
-    notificationDetails: details,
-    androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-    matchDateTimeComponents:
-        DateTimeComponents.dayOfWeekAndTime, // repeats weekly
-  );
-}
-
-tz.TZDateTime _nextOccurrence(int weekday, ({int hour, int minute}) t) {
-  final now = tz.TZDateTime.now(tz.local);
-  var d = tz.TZDateTime(
-    tz.local,
-    now.year,
-    now.month,
-    now.day,
-    t.hour,
-    t.minute,
-  );
-  while (d.weekday != weekday || !d.isAfter(now)) {
-    d = d.add(const Duration(days: 1));
-  }
-  return d;
+String _dateKeyStr(DateTime d) {
+  return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 }
