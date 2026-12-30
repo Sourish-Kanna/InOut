@@ -116,11 +116,9 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
         ? requiredMonthHours - monthWorkedTotal
         : Duration.zero;
 
-    final spanDiffStr = switch (monthStats.span.compareTo(requiredMonthHours)) {
-      < 0 => '${formatHm(requiredMonthHours - monthStats.span)} left',
-      > 0 => '+${formatHm(monthStats.span - requiredMonthHours)}',
-      _ => 'Target met',
-    };
+    final spanDiffStr = monthStats.span < requiredMonthHours
+        ? '${formatHm(requiredMonthHours - monthStats.span)} left'
+        : '+${formatHm(monthStats.span - requiredMonthHours)}';
 
     final remDays = remainingWorkingDays(
       now: now,
