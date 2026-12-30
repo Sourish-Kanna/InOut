@@ -27,8 +27,6 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   }
 
   static String _hm(Duration? d) => d == null ? '-' : formatHm(d);
-  static bool _sameDay(DateTime a, DateTime b) =>
-      a.year == b.year && a.month == b.month && a.day == b.day;
 
   @override
   Widget build(BuildContext context) {
@@ -117,6 +115,12 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     final monthHoursLeft = requiredMonthHours > monthWorkedTotal
         ? requiredMonthHours - monthWorkedTotal
         : Duration.zero;
+
+    final spanDiffStr = switch (monthStats.span.compareTo(requiredMonthHours)) {
+      < 0 => '${formatHm(requiredMonthHours - monthStats.span)} left',
+      > 0 => '+${formatHm(monthStats.span - requiredMonthHours)}',
+      _ => 'Target met',
+    };
 
     final remDays = remainingWorkingDays(
       now: now,
@@ -360,6 +364,42 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                                 ? formatHm(monthHoursLeft)
                                 : '0h 0m',
                             icon: Icons.hourglass_empty_outlined,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      const Divider(height: 1),
+                      const SizedBox(height: 12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.timelapse_outlined,
+                                size: 16,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Span total',
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(color: scheme.onSurfaceVariant),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              '${formatHm(monthStats.span)} ($spanDiffStr)',
+                              textAlign: TextAlign.end,
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: scheme.onSurface,
+                                  ),
+                            ),
                           ),
                         ],
                       ),
@@ -624,9 +664,6 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                               weekStart.month,
                               weekStart.day + i,
                             );
-                            if (_sameDay(day, now)) {
-                              return const SizedBox.shrink();
-                            }
                             final dayKey = DateTime(
                               day.year,
                               day.month,

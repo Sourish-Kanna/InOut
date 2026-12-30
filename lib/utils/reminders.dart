@@ -16,7 +16,7 @@ const _channelId = 'reminders';
 final _plugin = FlutterLocalNotificationsPlugin();
 
 /// Never throws: a notification problem must not stop the app from starting.
-Future<void> setUpReminders() async {
+Future<void> setUpReminders(AppDatabase db) async {
   try {
     tzdata.initializeTimeZones();
     tz.setLocalLocation(tz.getLocation(_timeZone));
@@ -34,7 +34,7 @@ Future<void> setUpReminders() async {
         >()
         ?.requestNotificationsPermission();
 
-    await updateReminders();
+    await updateReminders(db);
   } catch (e, st) {
     AppLogger.error('Reminder setup failed', error: e, stackTrace: st);
   }
@@ -65,98 +65,87 @@ Future<void> showTestNotification() async {
 }
 
 /// Updates/reschedules reminders for the next 30 days, skipping any days marked as Leave or Holiday.
-Future<void> updateReminders([AppDatabase? database]) async {
+Future<void> updateReminders(AppDatabase db) async {
   try {
     tzdata.initializeTimeZones();
     tz.setLocalLocation(tz.getLocation(_timeZone));
 
-    final db = database ?? AppDatabase();
-    final shouldClose = database == null;
+    // Cancel all existing pending notifications
+    await _plugin.cancelAll();
 
-    try {
-      // Cancel all existing pending notifications
-      await _plugin.cancelAll();
-
-      final dayMarks = await db.getAllDayMarks();
-      final markedDates = <String>{};
-      for (final dm in dayMarks) {
-        if (dm.type == DayMarkType.leave || dm.type == DayMarkType.holiday) {
-          markedDates.add(_dateKeyStr(dm.date));
-        }
+    final dayMarks = await db.getAllDayMarks();
+    final markedDates = <String>{};
+    for (final dm in dayMarks) {
+      if (dm.type == DayMarkType.leave || dm.type == DayMarkType.holiday) {
+        markedDates.add(_dateKeyStr(dm.date));
       }
+    }
 
-      const details = NotificationDetails(
-        android: AndroidNotificationDetails(
-          _channelId,
-          'Clock in/out reminders',
-          channelDescription:
-              'Morning and evening reminders to clock in and out',
-          importance: Importance.defaultImportance,
-          priority: Priority.defaultPriority,
-        ),
-      );
+    const details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        _channelId,
+        'Clock in/out reminders',
+        channelDescription: 'Morning and evening reminders to clock in and out',
+        importance: Importance.defaultImportance,
+        priority: Priority.defaultPriority,
+      ),
+    );
 
-      final now = tz.TZDateTime.now(tz.local);
-      // Schedule for the next 30 days
-      for (int i = 0; i < 30; i++) {
-        final date = now.add(Duration(days: i));
-        // Check if weekday is Mon-Fri
-        if (date.weekday >= DateTime.monday &&
-            date.weekday <= DateTime.friday) {
-          final keyStr = _dateKeyStr(date);
-          if (markedDates.contains(keyStr)) {
-            // Marked as leave or holiday -> skip notification
-            continue;
-          }
-
-          // Morning reminder
-          final morningDt = tz.TZDateTime(
-            tz.local,
-            date.year,
-            date.month,
-            date.day,
-            _morning.hour,
-            _morning.minute,
-          );
-          if (morningDt.isAfter(now)) {
-            final morningId =
-                (date.year * 10000 + date.month * 100 + date.day) * 2;
-            await _plugin.zonedSchedule(
-              id: morningId,
-              title: 'InOut',
-              body: 'Time to clock in?',
-              scheduledDate: morningDt,
-              notificationDetails: details,
-              androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-            );
-          }
-
-          // Evening reminder
-          final eveningDt = tz.TZDateTime(
-            tz.local,
-            date.year,
-            date.month,
-            date.day,
-            _evening.hour,
-            _evening.minute,
-          );
-          if (eveningDt.isAfter(now)) {
-            final eveningId =
-                (date.year * 10000 + date.month * 100 + date.day) * 2 + 1;
-            await _plugin.zonedSchedule(
-              id: eveningId,
-              title: 'InOut',
-              body: 'Time to clock out?',
-              scheduledDate: eveningDt,
-              notificationDetails: details,
-              androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-            );
-          }
+    final now = tz.TZDateTime.now(tz.local);
+    // Schedule for the next 30 days
+    for (int i = 0; i < 30; i++) {
+      final date = now.add(Duration(days: i));
+      // Check if weekday is Mon-Fri
+      if (date.weekday >= DateTime.monday && date.weekday <= DateTime.friday) {
+        final keyStr = _dateKeyStr(date);
+        if (markedDates.contains(keyStr)) {
+          // Marked as leave or holiday -> skip notification
+          continue;
         }
-      }
-    } finally {
-      if (shouldClose) {
-        await db.close();
+
+        // Morning reminder
+        final morningDt = tz.TZDateTime(
+          tz.local,
+          date.year,
+          date.month,
+          date.day,
+          _morning.hour,
+          _morning.minute,
+        );
+        if (morningDt.isAfter(now)) {
+          final morningId =
+              (date.year * 10000 + date.month * 100 + date.day) * 2;
+          await _plugin.zonedSchedule(
+            id: morningId,
+            title: 'InOut',
+            body: 'Time to clock in?',
+            scheduledDate: morningDt,
+            notificationDetails: details,
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          );
+        }
+
+        // Evening reminder
+        final eveningDt = tz.TZDateTime(
+          tz.local,
+          date.year,
+          date.month,
+          date.day,
+          _evening.hour,
+          _evening.minute,
+        );
+        if (eveningDt.isAfter(now)) {
+          final eveningId =
+              (date.year * 10000 + date.month * 100 + date.day) * 2 + 1;
+          await _plugin.zonedSchedule(
+            id: eveningId,
+            title: 'InOut',
+            body: 'Time to clock out?',
+            scheduledDate: eveningDt,
+            notificationDetails: details,
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          );
+        }
       }
     }
   } catch (e, st) {

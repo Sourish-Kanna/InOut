@@ -278,6 +278,8 @@ class PeriodStats {
   final Duration outTime;
   final int workedDays;
 
+  Duration get span => worked + outTime;
+
   Duration? get avgPerWorkedDay => workedDays == 0
       ? null
       : Duration(microseconds: worked.inMicroseconds ~/ workedDays);

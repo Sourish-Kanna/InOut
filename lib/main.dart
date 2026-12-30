@@ -1,11 +1,8 @@
-import 'dart:async';
-
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/app_shell.dart';
-import 'utils/reminders.dart';
 import 'theme/status_colors.dart';
 
 Future<void> main() async {
@@ -15,7 +12,6 @@ Future<void> main() async {
     DeviceOrientation.portraitDown,
   ]);
   runApp(const ProviderScope(child: InOutApp()));
-  unawaited(setUpReminders()); // runs after the first frame is queued
 }
 
 class InOutApp extends StatelessWidget {

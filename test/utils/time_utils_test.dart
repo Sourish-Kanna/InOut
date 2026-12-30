@@ -418,5 +418,35 @@ void main() {
       expect(result.weeks, 2);
       expect(result.average, const Duration(hours: 5, minutes: 30));
     });
+
+    test('PeriodStats.span calculates total span for multi-session days across multiple days excluding stale open sessions', () {
+      final now = DateTime(2026, 12, 4, 15);
+      final sessions = [
+        // Day 1: Multi-session day (09:00 - 12:00, 13:00 - 17:00). Worked = 7h, Out = 1h, Span = 8h.
+        Session(
+          id: 1,
+          clockIn: DateTime(2026, 12, 1, 9),
+          clockOut: DateTime(2026, 12, 1, 12),
+        ),
+        Session(
+          id: 2,
+          clockIn: DateTime(2026, 12, 1, 13),
+          clockOut: DateTime(2026, 12, 1, 17),
+        ),
+        // Day 2: Single-session day (09:00 - 17:00). Worked = 8h, Out = 0h, Span = 8h.
+        Session(
+          id: 3,
+          clockIn: DateTime(2026, 12, 2, 9),
+          clockOut: DateTime(2026, 12, 2, 17),
+        ),
+        // Day 3: Stale open session (from past day, open). Only completed sessions count.
+        Session(id: 4, clockIn: DateTime(2026, 12, 3, 9), clockOut: null),
+      ];
+
+      final stats = periodStats(sessions, now);
+      expect(stats.worked, const Duration(hours: 15));
+      expect(stats.outTime, const Duration(hours: 1));
+      expect(stats.span, const Duration(hours: 16));
+    });
   });
 }
